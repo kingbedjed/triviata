@@ -48,9 +48,16 @@ and rerolls; game night runs from a TV deck. Nobody writes questions.
    per round, serial queue) — by game night they're long done. Master console
    shows live progress ("3/5 rounds ready"), lets the master proofread and
    reroll all week, then Lock 🔒 (shuffles round order).
-4. TV: deck.html → code+PIN → **sort everyone into teams** (submitted names
-   appear as chips; walk-ins who didn't submit can be added; teams renameable)
-   → play. Scoring is per team; each round opens with a team guess-the-
-   submitter bonus (+1). Space/Enter advances; answer cards carry accepted
-   alternates + the Wikipedia source link. Teams/scores/position persist in
-   the TV browser.
+4. Game night runs as THREE synchronized views (server-held live state,
+   ~1.5s polling):
+   - **host.html** (master PIN): sees everything — question + answer +
+     alternates + attribution, live team submissions with auto-grades and a
+     "close enough ✓ / mark wrong" override per answer, one contextual
+     advance button (open → reveal → next → scores → next round → final).
+   - **deck.html** (TV, code only): round splash → question + who's-answered
+     chips → reveal with per-team verdicts → scoreboard between rounds →
+     final podium. Never shows an answer before the master reveals.
+   - **play.html** (team phones, code + passphrase): pick your team, type or
+     tap answers (editable until reveal), then see your verdict and score.
+   Auto-grading normalizes text and accepts alternates, small typos
+   (edit distance ≤2), and unique last names; numbers must match exactly.

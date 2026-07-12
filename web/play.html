@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triviata — play</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230f1216'/%3E%3Ctext x='50' y='72' font-family='Georgia,serif' font-size='58' fill='%237c93b5' text-anchor='middle'%3E%3F%3C/text%3E%3C/svg%3E">
+<style>
+    :root{--bg:#0f1216;--panel:#161a20;--panel2:#1b2028;--border:#2a2f37;--text:#e7e9ec;--muted:#8b929c;--accent:#7c93b5;--cta:#8ea9d6;--good:#22c55e;--bad:#e06a6a}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;line-height:1.5}
+    main{max-width:480px;margin:0 auto;padding:18px 16px 40px}
+    .eyebrow{color:var(--accent);font-size:12px;letter-spacing:.2em;text-transform:uppercase;font-weight:700}
+    h1{font-family:Georgia,serif;font-size:26px;margin:6px 0 14px}
+    .panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px}
+    input,select{width:100%;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:12px;font:inherit;margin-bottom:10px}
+    .btn{background:var(--cta);border:1px solid var(--cta);color:#0f1216;border-radius:10px;padding:13px;font:inherit;font-weight:700;cursor:pointer;width:100%}
+    .btn.ghost{background:var(--panel2);color:var(--text);border-color:var(--border)}
+    .btn:disabled{opacity:.5}
+    .q{font-size:19px;font-weight:600;margin:6px 0 12px}
+    .choice{display:block;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:12px;font:inherit;margin-bottom:8px;cursor:pointer}
+    .choice.sel{border-color:var(--cta);background:#1d2634}
+    .status{font-size:14px;color:var(--muted);min-height:20px;margin-top:8px}
+    .result-ok{color:var(--good);font-weight:700;font-size:18px}
+    .result-no{color:var(--bad);font-weight:700;font-size:18px}
+    .scorelist{font-size:18px;line-height:1.9;font-variant-numeric:tabular-nums}
+    .muted{color:var(--muted)}
+    .err{color:#ffb4b4;min-height:20px}
+    .teamtag{position:fixed;top:10px;right:14px;font-size:12px;color:var(--muted)}
+</style>
+<main>
+    <div id="join">
+        <div class="eyebrow">Triviata</div>
+        <h1>Join as a team</h1>
+        <div class="panel">
+            <input id="code" placeholder="Game code" maxlength="4" style="text-transform:uppercase">
+            <input id="pass" type="password" placeholder="Family passphrase">
+            <select id="team" style="display:none"></select>
+            <button class="btn" id="go">Find teams</button>
+            <div class="err" id="err"></div>
+        </div>
+    </div>
+    <div id="game" style="display:none">
+        <div class="teamtag" id="ttag"></div>
+        <div id="stage"></div>
+    </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+let S={code:"",pass:"",team:""};
+try{Object.assign(S,JSON.parse(localStorage.getItem("triviata_play")||"{}"))}catch(e){}
+if(S.code)$("code").value=S.code;
+const qsp=new URLSearchParams(location.search);
+if(qsp.get("code"))$("code").value=qsp.get("code");
+let lastKey="",sentText="",mySel=null;
+
+$("go").onclick=async()=>{
+    S.code=$("code").value.trim().toUpperCase();S.pass=$("pass").value||S.pass;
+    try{
+        const s=await (await fetch(`api/live/state?code=${S.code}&_=${Date.now()}`)).json();
+        if(s.phase==="off"||!s.teams||!s.teams.length){$("err").textContent="Game night hasn't been set up yet — ask the quizmaster.";return;}
+        const sel=$("team");
+        if(sel.style.display==="none"){
+            sel.innerHTML=s.teams.map(t=>`<option>${esc(t)}</option>`).join("");
+            if(S.team)sel.value=S.team;
+            sel.style.display="block";$("go").textContent="Join";return;
+        }
+        S.team=sel.value;
+        localStorage.setItem("triviata_play",JSON.stringify(S));
+        $("join").style.display="none";$("game").style.display="block";
+        $("ttag").textContent=`${S.team} · ${S.code}`;
+        tick();setInterval(tick,1500);
+    }catch(e){$("err").textContent="Couldn't reach the game.";}
+};
+
+async function submitAnswer(text){
+    try{
+        const r=await fetch("api/live/answer",{method:"POST",headers:{"content-type":"application/json"},
+            body:JSON.stringify({code:S.code,passphrase:S.pass,team:S.team,text})});
+        const d=await r.json();
+        if(!r.ok)throw new Error(d.err);
+        sentText=text;
+        $("pstatus").textContent="✓ submitted — you can change it until the reveal";
+    }catch(e){$("pstatus").textContent=e.message||"couldn't submit";}
+}
+
+async function tick(){
+    let s;
+    try{s=await (await fetch(`api/live/state?code=${S.code}&_=${Date.now()}`)).json();}catch(e){return;}
+    const st=$("stage");
+    const key=`${s.r}:${s.q}:${s.phase}`;
+    if(s.phase==="answering"){
+        const qkey=`${s.r}:${s.q}`;
+        if(qkey!==lastKey){lastKey=qkey;sentText="";mySel=null;
+            const q=s.question;
+            const mc=q.type==="mc";
+            st.innerHTML=`<div class="eyebrow">${esc(s.round_title)} · Q${s.q+1}/${s.n_q}</div>
+                <div class="q">${esc(q.q)}</div>
+                <div class="panel">
+                ${mc?q.choices.map((c,i)=>`<button class="choice" data-v="${esc(c)}">${"ABCD"[i]}&nbsp; ${esc(c)}</button>`).join("")
+                    :'<input id="ans" placeholder="Your answer" autocomplete="off">'}
+                <button class="btn" id="send">Submit answer</button>
+                <div class="status" id="pstatus"></div></div>`;
+            if(mc){
+                st.querySelectorAll(".choice").forEach(b=>b.onclick=()=>{
+                    st.querySelectorAll(".choice").forEach(x=>x.classList.remove("sel"));
+                    b.classList.add("sel");mySel=b.dataset.v;});
+                $("send").onclick=()=>{if(mySel)submitAnswer(mySel);};
+            }else{
+                $("send").onclick=()=>{const v=$("ans").value.trim();if(v)submitAnswer(v);};
+                $("ans").addEventListener("keydown",e=>{if(e.key==="Enter")$("send").click();});
+            }
+        }
+        return;
+    }
+    if(key===lastKey)return;
+    lastKey=key;
+    if(s.phase==="off"||!s.phase){st.innerHTML=`<div class="muted">Waiting for the quizmaster…</div>`;return;}
+    if(s.phase==="splash"){
+        st.innerHTML=`<div class="eyebrow">Round ${s.r+1} of ${s.n_rounds}</div><h1>${esc(s.round_title)}</h1>
+        <div class="muted">Get ready…</div>`;return;
+    }
+    if(s.phase==="revealed"){
+        const mine=(s.grades||{})[S.team];
+        st.innerHTML=`<div class="eyebrow">${esc(s.round_title)} · Q${s.q+1}/${s.n_q}</div>
+            <div class="q">${esc(s.question.q)}</div>
+            <div class="panel">
+                <div>Answer: <b>${esc(s.answer)}</b></div>
+                ${mine?`<div class="${mine.correct?"result-ok":"result-no"}" style="margin-top:8px">
+                    Your answer “${esc(mine.text)}” ${mine.correct?"✓ correct!":"✗ not this time"}</div>`
+                      :`<div class="muted" style="margin-top:8px">No answer from you this time.</div>`}
+                <div class="muted" style="margin-top:8px">Your score: <b>${(s.scores||{})[S.team]??0}</b></div>
+            </div>`;return;
+    }
+    if(s.phase==="scores"||s.phase==="final"){
+        const rank=Object.entries(s.scores||{}).sort((a,b)=>b[1]-a[1]);
+        st.innerHTML=`<div class="eyebrow">${s.phase==="final"?"Final scores":"Scores so far"}</div>
+            <div class="panel scorelist">${rank.map(([t,p],i)=>`${i+1}. ${t===S.team?"<b>"+esc(t)+"</b>":esc(t)} — ${p}`).join("<br>")}</div>
+            ${s.phase==="final"&&rank[0]&&rank[0][0]===S.team?'<h1>🏆 You won!</h1>':""}`;
+    }
+}
+</script>

@@ -75,7 +75,7 @@
         <button class="btn" id="c-go">Create game</button>
         <div class="err" id="c-err"></div>
     </div>
-    <p class="hint" style="text-align:center">Master running game night? <a href="#" id="to-master">Master console</a> · <a href="deck.html">TV deck</a></p>
+    <p class="hint" style="text-align:center">Game night: <a href="#" id="to-master">Master console</a> · <a href="host.html">Host controls</a> · <a href="deck.html">TV display</a> · <a href="play.html">Team play</a></p>
 </section>
 
 <!-- CREATED -->
@@ -126,7 +126,7 @@
             <ul class="who" id="m-who"></ul>
             <button class="btn primary" id="m-generate" style="display:none">Generate the pack ✨</button>
             <button class="btn" id="m-lock" style="display:none">Lock pack for game night 🔒</button>
-            <a class="btn" id="m-deck" style="display:none;text-align:center;text-decoration:none">Open the TV deck →</a>
+            <a class="btn" id="m-deck" style="display:none;text-align:center;text-decoration:none">Open host controls →</a>
             <div class="err" id="m-msg"></div>
         </div>
         <div id="m-preview"></div>
@@ -243,7 +243,7 @@ async function refreshMaster(){
     $("m-generate").textContent="Retry failed rounds";
     $("m-lock").style.display=(st!=="locked"&&rounds.length&&ready===rounds.length)?"block":"none";
     $("m-deck").style.display=st==="locked"?"block":"none";
-    $("m-deck").href=`deck.html?code=${S.code}`;
+    $("m-deck").href=`host.html?code=${S.code}`;
     $("m-who").style.display=st==="collecting"?"block":"none";
     if(st==="collecting"){
         try{const s2=await api(`status?code=${S.code}&passphrase=${encodeURIComponent(S.pass)}`);renderWho($("m-who"),s2.submitted);}catch(e){}

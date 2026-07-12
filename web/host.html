@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triviata — host</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230f1216'/%3E%3Ctext x='50' y='72' font-family='Georgia,serif' font-size='58' fill='%237c93b5' text-anchor='middle'%3E%3F%3C/text%3E%3C/svg%3E">
+<style>
+    :root{--bg:#0f1216;--panel:#161a20;--panel2:#1b2028;--border:#2a2f37;--text:#e7e9ec;--muted:#8b929c;--accent:#7c93b5;--cta:#8ea9d6;--good:#22c55e;--bad:#e06a6a;--warn:#f0c05a}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;line-height:1.5}
+    main{max-width:640px;margin:0 auto;padding:18px 16px 60px}
+    .eyebrow{color:var(--accent);font-size:12px;letter-spacing:.2em;text-transform:uppercase;font-weight:700}
+    h1{font-family:Georgia,serif;font-size:24px;margin:6px 0 12px}
+    .panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px}
+    input,textarea{width:100%;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:11px;font:inherit;margin-bottom:10px}
+    .btn{background:var(--cta);border:1px solid var(--cta);color:#0f1216;border-radius:10px;padding:13px;font:inherit;font-weight:700;cursor:pointer;width:100%;margin-top:6px}
+    .btn.ghost{background:var(--panel2);color:var(--text);border-color:var(--border)}
+    .btn.small{width:auto;padding:6px 12px;font-size:13px;margin:0}
+    .err{color:#ffb4b4;min-height:20px}
+    .q{font-size:17px;font-weight:600}
+    .ans{color:var(--good);font-weight:700}
+    .muted{color:var(--muted);font-size:13px}
+    table{width:100%;border-collapse:collapse;margin-top:8px}
+    td,th{padding:8px 6px;border-bottom:1px solid var(--border);font-size:14px;text-align:left;vertical-align:top}
+    th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+    .ok{color:var(--good)}.no{color:var(--bad)}
+    .flip{background:none;border:1px solid var(--border);color:var(--text);border-radius:8px;padding:4px 10px;cursor:pointer;font-size:13px}
+    .flip:hover{border-color:var(--accent)}
+    .phase{display:inline-block;background:var(--panel2);border:1px solid var(--border);border-radius:20px;padding:2px 12px;font-size:12px;color:var(--warn);margin-left:8px}
+    .scorebar{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+    .sc{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:5px 12px;font-size:14px;font-variant-numeric:tabular-nums}
+</style>
+<main>
+    <div id="login">
+        <div class="eyebrow">Triviata</div>
+        <h1>Host controls</h1>
+        <div class="panel">
+            <input id="code" placeholder="Game code" maxlength="4" style="text-transform:uppercase">
+            <input id="pin" type="password" placeholder="Master PIN">
+            <button class="btn" id="go">Open host view</button>
+            <div class="err" id="err"></div>
+        </div>
+    </div>
+
+    <div id="setup" style="display:none">
+        <h1>Set up game night</h1>
+        <div class="panel">
+            <div class="muted">Team names, one per line. Teams log in at <b>play.html</b> with the game code + family passphrase.</div>
+            <textarea id="teams" rows="5" placeholder="The In-Laws&#10;Team Grandma&#10;Basement Dwellers"></textarea>
+            <button class="btn" id="start">Start game night 🎬</button>
+            <div class="err" id="s-err"></div>
+        </div>
+    </div>
+
+    <div id="run" style="display:none">
+        <div class="eyebrow" id="where"></div>
+        <div id="qbox" class="panel" style="display:none"></div>
+        <div id="subbox" class="panel" style="display:none"></div>
+        <div class="panel">
+            <button class="btn" id="action"></button>
+            <button class="btn ghost" id="back" style="display:none">← back one step</button>
+            <div class="scorebar" id="scores"></div>
+            <div class="err" id="r-err"></div>
+        </div>
+    </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+let S={code:"",pin:""};
+try{Object.assign(S,JSON.parse(sessionStorage.getItem("triviata_host")||"{}"))}catch(e){}
+if(S.code)$("code").value=S.code;if(S.pin)$("pin").value=S.pin;
+const qsp=new URLSearchParams(location.search);
+if(qsp.get("code"))$("code").value=qsp.get("code");
+let timer=null;
+
+async function api(path,body){
+    const r=body?await fetch(`api/${path}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)})
+                :await fetch(`api/${path}`);
+    const d=await r.json();if(!r.ok)throw new Error(d.err||"failed");return d;
+}
+
+$("go").onclick=async()=>{
+    S.code=$("code").value.trim().toUpperCase();S.pin=$("pin").value.trim();
+    try{
+        const s=await api(`live/state?code=${S.code}&master_pin=${encodeURIComponent(S.pin)}&_=${Date.now()}`);
+        sessionStorage.setItem("triviata_host",JSON.stringify(S));
+        $("login").style.display="none";
+        if(s.phase==="off"){$("setup").style.display="block";}
+        else{$("run").style.display="block";timer=setInterval(tick,1500);tick();}
+    }catch(e){$("err").textContent=e.message;}
+};
+$("start").onclick=async()=>{
+    try{
+        const teams=$("teams").value.split("\n").map(t=>t.trim()).filter(Boolean);
+        await api("live/setup",{code:S.code,master_pin:S.pin,teams});
+        $("setup").style.display="none";$("run").style.display="block";
+        timer=setInterval(tick,1500);tick();
+    }catch(e){$("s-err").textContent=e.message;}
+};
+
+const ACTIONS={
+    splash:  {label:"Open the first question →",act:"open"},
+    answering:{label:"Close answers & reveal ✅",act:"reveal"},
+    revealed:{label:"Next →",act:"next"},
+    scores:  {label:"Next round →",act:"next_round"},
+    final:   {label:"That's the night 🎉",act:null},
+};
+
+async function tick(){
+    let s;
+    try{s=await api(`live/state?code=${S.code}&master_pin=${encodeURIComponent(S.pin)}&_=${Date.now()}`);}catch(e){return;}
+    $("where").innerHTML=(s.round_title?`Round ${s.r+1}/${s.n_rounds} — ${esc(s.round_title)}`:`Round ${s.r+1}/${s.n_rounds}`)+
+        (s.phase==="answering"||s.phase==="revealed"?` · Q${s.q+1}/${s.n_q}`:"")+
+        `<span class="phase">${s.phase}</span>`;
+    // question + master answer
+    const qb=$("qbox");
+    if(s.question){
+        qb.style.display="block";
+        const m=s.master||{};
+        qb.innerHTML=`<div class="q">${esc(s.question.q)}</div>
+            ${s.question.type==="mc"?`<div class="muted">choices: ${s.question.choices.map(esc).join(" · ")}</div>`:""}
+            <div class="ans">→ ${esc(m.answer||"")}</div>
+            ${(m.alternates&&m.alternates.length)?`<div class="muted">also accept: ${m.alternates.map(esc).join(", ")}</div>`:""}
+            <div class="muted">🎓 ${esc(m.submitter||"")} — ${esc(m.topic||"")} · ${esc(m.why_fun||"")} · <a href="${esc(m.source_url||"#")}" target="_blank" style="color:var(--accent)">source</a></div>`;
+    }else qb.style.display="none";
+    // submissions with grade flips
+    const sb=$("subbox");
+    if(s.answers&&(s.phase==="answering"||s.phase==="revealed")){
+        sb.style.display="block";
+        const rows=Object.entries(s.answers).map(([t,a])=>`
+            <tr><td><b>${esc(t)}</b></td><td>“${esc(a.text)}”</td>
+            <td class="${a.correct?"ok":"no"}">${a.correct?"✓":"✗"}${a.auto!==a.correct?" (overridden)":""}</td>
+            <td><button class="flip" data-t="${esc(t)}" data-c="${a.correct?0:1}">${a.correct?"mark wrong":"close enough ✓"}</button></td></tr>`).join("");
+        const waiting=(s.teams||[]).filter(t=>!(t in s.answers));
+        sb.innerHTML=`<table><thead><tr><th>team</th><th>answer</th><th>auto</th><th>override</th></tr></thead>
+            <tbody>${rows||""}</tbody></table>
+            ${waiting.length?`<div class="muted" style="margin-top:8px">waiting on: ${waiting.map(esc).join(", ")}</div>`:""}`;
+        sb.querySelectorAll(".flip").forEach(b=>b.onclick=async()=>{
+            try{await api("live/grade",{code:S.code,master_pin:S.pin,team:b.dataset.t,correct:b.dataset.c==="1"});tick();}
+            catch(e){$("r-err").textContent=e.message;}});
+    }else sb.style.display="none";
+    // action button + scores
+    const A=ACTIONS[s.phase]||{label:s.phase,act:null};
+    const act=$("action");act.textContent=A.label;act.disabled=!A.act;
+    act.onclick=async()=>{if(!A.act)return;try{await api("live/advance",{code:S.code,master_pin:S.pin,action:A.act});tick();}catch(e){$("r-err").textContent=e.message;}};
+    $("back").style.display=(s.phase==="revealed"||s.phase==="scores")?"block":"none";
+    $("back").onclick=async()=>{try{await api("live/advance",{code:S.code,master_pin:S.pin,action:"back"});tick();}catch(e){}};
+    $("scores").innerHTML=Object.entries(s.scores||{}).sort((a,b)=>b[1]-a[1])
+        .map(([t,p])=>`<span class="sc">${esc(t)} <b>${p}</b></span>`).join("");
+}
+</script>

@@ -239,6 +239,115 @@ def recover():
 
 recover()
 
+
+# ---------------- live game night --------------------------------------------
+# Server-held state so three views stay in sync: host (master), TV, team phones.
+# game["live"] = {"teams": {name: {}}, "pos": {"r","q","phase"},
+#                 "answers": {"r:q": {team: {"text","auto","correct"}}}}
+# phases: lobby -> splash -> answering -> revealed -> (scores) -> ... -> final
+
+def norm_answer(t):
+    t = re.sub(r"[^a-z0-9 ]+", " ", str(t).lower())
+    t = re.sub(r"\s+", " ", t).strip()
+    for art in ("the ", "a ", "an "):
+        if t.startswith(art):
+            t = t[len(art):]
+    return t
+
+def lev(a, b):
+    if abs(len(a) - len(b)) > 2:
+        return 99
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[-1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+def auto_grade(q, text):
+    guess = norm_answer(text)
+    if not guess:
+        return False
+    targets = [norm_answer(q["answer"])] + [norm_answer(a) for a in q.get("alternates", [])]
+    if q.get("type") == "mc":
+        targets += [norm_answer(c) for c in q.get("choices", [])
+                    if norm_answer(c) == norm_answer(q["answer"])]
+        # accept the letter of the right choice too
+        for i, c in enumerate(q.get("choices", [])):
+            if norm_answer(c) == norm_answer(q["answer"]) and guess == "abcd"[i]:
+                return True
+    for t in targets:
+        if not t:
+            continue
+        if guess == t:
+            return True
+        if t.isdigit() and guess.isdigit():
+            continue                      # numbers must match exactly
+        if len(t) > 4 and lev(guess, t) <= 2:
+            return True                   # spelling slack for words
+        # accept a uniquely-identifying last word ("monteverdi" for "claudio monteverdi")
+        if len(t.split()) > 1 and guess == t.split()[-1] and len(guess) > 3:
+            return True
+    return False
+
+def cur_question(game):
+    pos = game["live"]["pos"]
+    try:
+        return game["pack"]["rounds"][pos["r"]]["questions"][pos["q"]]
+    except (KeyError, IndexError):
+        return None
+
+def live_scores(game):
+    sc = {t: 0 for t in game["live"]["teams"]}
+    for slot in game["live"]["answers"].values():
+        for team, a in slot.items():
+            if a.get("correct") and team in sc:
+                sc[team] += 1
+    return sc
+
+def public_state(game):
+    lv = game["live"]
+    pos = lv["pos"]
+    rounds = game["pack"]["rounds"]
+    out = {"phase": pos["phase"], "r": pos["r"], "q": pos["q"],
+           "n_rounds": len(rounds), "teams": sorted(lv["teams"]),
+           "scores": live_scores(game)}
+    if pos["phase"] in ("splash", "answering", "revealed", "scores"):
+        rd = rounds[pos["r"]] if pos["r"] < len(rounds) else None
+        if rd:
+            out["round_title"] = rd["title"]
+            out["n_q"] = len(rd["questions"])
+    if pos["phase"] in ("answering", "revealed"):
+        q = cur_question(game)
+        out["question"] = {"q": q["q"], "type": q.get("type"),
+                           "choices": q.get("choices"), "difficulty": q.get("difficulty")}
+        key = f'{pos["r"]}:{pos["q"]}'
+        subs = lv["answers"].get(key, {})
+        out["submitted"] = sorted(subs.keys())
+        if pos["phase"] == "revealed":
+            out["answer"] = q["answer"]
+            out["alternates"] = q.get("alternates", [])
+            out["source_url"] = q.get("source_url")
+            out["by"] = {"submitter": q.get("submitter"), "topic": q.get("topic")}
+            out["grades"] = {t: {"text": a["text"], "correct": bool(a.get("correct"))}
+                             for t, a in subs.items()}
+    return out
+
+def master_state(game):
+    out = public_state(game)
+    q = cur_question(game)
+    pos = game["live"]["pos"]
+    if q and pos["phase"] in ("answering", "revealed"):
+        out["master"] = {"answer": q["answer"], "alternates": q.get("alternates", []),
+                         "source_url": q.get("source_url"), "why_fun": q.get("why_fun"),
+                         "submitter": q.get("submitter"), "topic": q.get("topic")}
+        key = f'{pos["r"]}:{pos["q"]}'
+        out["answers"] = {t: {"text": a["text"], "auto": a.get("auto"),
+                              "correct": bool(a.get("correct"))}
+                          for t, a in game["live"]["answers"].get(key, {}).items()}
+    return out
+
 # ---------------- HTTP -------------------------------------------------------
 class H(BaseHTTPRequestHandler):
     def _send(self, code, obj):
@@ -269,6 +378,16 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {
                     "state": g["state"], "config": g["config"],
                     "submitted": sorted(g["topics"].keys())})
+            if u.path == "/api/live/state":
+                g = load((q.get("code") or "").upper())
+                if not g.get("live"):
+                    return self._send(200, {"phase": "off"})
+                if q.get("master_pin"):
+                    if q["master_pin"] != g["pin"]:
+                        raise PermissionError("wrong master PIN")
+                    return self._send(200, master_state(g))
+                return self._send(200, public_state(g))
+
             if u.path == "/api/pack":
                 g = self._auth_master(q)
                 with MUTATE:
@@ -383,6 +502,85 @@ class H(BaseHTTPRequestHandler):
                     raise ValueError("not locked")
                 g["state"] = "collecting"
                 g.pop("pack", None)
+                save(g)
+                return self._send(200, {"ok": True})
+
+            if self.path == "/api/live/setup":
+                g = self._auth_master(b)
+                if g["state"] != "locked":
+                    raise ValueError("lock the pack first")
+                teams = [t.strip() for t in b.get("teams", [])
+                         if NAME_RE.match(t.strip())]
+                if len(set(teams)) < 2:
+                    raise ValueError("need at least 2 team names")
+                g["live"] = {"teams": {t: {} for t in dict.fromkeys(teams)},
+                             "pos": {"r": 0, "q": 0, "phase": "splash"},
+                             "answers": {}}
+                save(g)
+                return self._send(200, {"ok": True})
+
+            if self.path == "/api/live/answer":
+                g = self._auth_family(b)
+                lv = g.get("live")
+                team = str(b.get("team", "")).strip()
+                if not lv or team not in lv["teams"]:
+                    raise PermissionError("unknown team")
+                if lv["pos"]["phase"] != "answering":
+                    raise ValueError("answers are closed")
+                text = str(b.get("text", ""))[:200].strip()
+                if not text:
+                    raise ValueError("empty answer")
+                key = f'{lv["pos"]["r"]}:{lv["pos"]["q"]}'
+                q = cur_question(g)
+                lv["answers"].setdefault(key, {})[team] = {
+                    "text": text, "auto": auto_grade(q, text),
+                    "correct": auto_grade(q, text)}
+                save(g)
+                return self._send(200, {"ok": True})
+
+            if self.path == "/api/live/grade":
+                g = self._auth_master(b)
+                lv = g["live"]
+                key = f'{lv["pos"]["r"]}:{lv["pos"]["q"]}'
+                team = str(b.get("team", ""))
+                a = lv["answers"].get(key, {}).get(team)
+                if not a:
+                    raise ValueError("no answer from that team")
+                a["correct"] = bool(b.get("correct"))
+                save(g)
+                return self._send(200, {"ok": True})
+
+            if self.path == "/api/live/advance":
+                g = self._auth_master(b)
+                lv = g["live"]
+                pos = lv["pos"]
+                rounds = g["pack"]["rounds"]
+                act = b.get("action")
+                if act == "open":                 # splash/scores -> first/next question
+                    pos["phase"] = "answering"
+                elif act == "reveal":
+                    pos["phase"] = "revealed"
+                elif act == "next":
+                    rd = rounds[pos["r"]]
+                    if pos["q"] + 1 < len(rd["questions"]):
+                        pos["q"] += 1
+                        pos["phase"] = "answering"
+                    else:
+                        pos["phase"] = "scores"   # end-of-round scoreboard
+                elif act == "next_round":
+                    if pos["r"] + 1 < len(rounds):
+                        pos["r"] += 1
+                        pos["q"] = 0
+                        pos["phase"] = "splash"
+                    else:
+                        pos["phase"] = "final"
+                elif act == "back":               # undo one phase step
+                    if pos["phase"] == "revealed":
+                        pos["phase"] = "answering"
+                    elif pos["phase"] == "scores":
+                        pos["phase"] = "revealed"
+                else:
+                    raise ValueError("bad action")
                 save(g)
                 return self._send(200, {"ok": True})
 

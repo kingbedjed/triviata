@@ -82,9 +82,11 @@
 <section class="view" id="v-created">
     <div class="panel">
         <label>Share this code with the family</label>
-        <div class="bigcode" id="new-code"></div>
+        <div class="row" style="align-items:center"><div class="bigcode" id="new-code" style="flex:1"></div>
+            <button class="btn small" id="cp-code">Copy</button></div>
         <label>Master PIN — keep it to yourself</label>
-        <div class="pin" id="new-pin"></div>
+        <div class="row" style="align-items:center"><div class="pin" id="new-pin" style="flex:1"></div>
+            <button class="btn small" id="cp-pin">Copy</button></div>
         <p class="hint">The PIN unlocks the question preview and the TV deck. Anyone with the family passphrase + code can submit topics.</p>
         <label>Share links (no sign-in needed)</label>
         <div class="row"><input id="lnk-submit" readonly><button class="btn small" id="cp-submit" style="margin-top:0">Copy</button></div>
@@ -182,6 +184,9 @@ $("c-go").onclick=async()=>{
         const d=await api("create",{passphrase:$("c-pass").value,questions_per_round:+$("c-n").value});
         S.code=d.code;S.pass=$("c-pass").value;S.pin=d.master_pin;keep();
         $("new-code").textContent=d.code;$("new-pin").textContent=d.master_pin;
+        $("cp-code").onclick=()=>copyBtn($("cp-code"),d.code);
+        $("cp-pin").onclick=()=>copyBtn($("cp-pin"),d.master_pin);
+        ["lnk-submit","lnk-play"].forEach(id=>$(id).onclick=e=>{e.target.select();copyBtn(e.target.nextElementSibling,e.target.value);});
         try{
             const L=await api(`links?code=${d.code}&master_pin=${encodeURIComponent(d.master_pin)}`);
             $("lnk-submit").value=L.submit;$("lnk-play").value=L.play;

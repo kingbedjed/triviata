@@ -202,15 +202,19 @@ $("m-go").onclick=async()=>{
 async function refreshMaster(){
     const d=await api(`pack?code=${S.code}&master_pin=${encodeURIComponent(S.pin)}&_=${Date.now()}`);
     const st=d.state;
-    $("m-state").innerHTML={
-        collecting:"<b>Collecting topics…</b> generate when everyone has sealed.",
-        generating:'<b>Generating…</b> <span class="spin"></span> Claude is reading Wikipedia (a few minutes).',
-        ready:"<b>Pack ready.</b> Proofread below — reroll anything weak, then lock.",
-        locked:"<b>Locked 🔒</b> Ready for game night.",
-        failed:"<b style='color:#ffb4b4'>Generation failed.</b> Hit generate to retry.",
-    }[st]||st;
-    $("m-generate").style.display=(st==="collecting"||st==="failed")?"block":"none";
-    $("m-lock").style.display=st==="ready"?"block":"none";
+    const rounds=d.rounds||[];
+    const ready=rounds.filter(r=>r.state==="ready").length;
+    const failed=rounds.filter(r=>r.state==="failed").length;
+    const pending=rounds.length-ready-failed;
+    if(st==="locked")$("m-state").innerHTML="<b>Locked 🔒</b> Ready for game night.";
+    else if(!rounds.length)$("m-state").innerHTML="<b>Waiting for the first topic…</b> questions generate automatically as each one arrives.";
+    else $("m-state").innerHTML=`<b>${ready}/${rounds.length} rounds ready.</b>`+
+        (pending?` <span class="spin"></span> ${pending} generating…`:"")+
+        (failed?` <span style='color:#ffb4b4'>${failed} failed — retry below.</span>`:"")+
+        (!pending&&!failed?" Proofread, reroll anything weak, then lock.":"");
+    $("m-generate").style.display=failed?"block":"none";
+    $("m-generate").textContent="Retry failed rounds";
+    $("m-lock").style.display=(st!=="locked"&&rounds.length&&ready===rounds.length)?"block":"none";
     $("m-deck").style.display=st==="locked"?"block":"none";
     $("m-deck").href=`deck.html?code=${S.code}`;
     $("m-who").style.display=st==="collecting"?"block":"none";
@@ -221,10 +225,18 @@ async function refreshMaster(){
 }
 function renderPreview(d){
     const box=$("m-preview");box.innerHTML="";
-    if(!d.pack||!(d.state==="ready"||d.state==="locked"))return;
-    d.pack.rounds.forEach((rd,ri)=>{
+    (d.rounds||[]).forEach((R,ri)=>{
         const h=document.createElement("h3");h.className="round";
-        h.textContent=`Round ${ri+1}: ${rd.scoped}  (${rd.submitter})`;box.appendChild(h);
+        h.textContent=`Round ${ri+1}: ${R.state==="ready"?R.round.scoped:R.topic}  (${R.submitter})`;
+        box.appendChild(h);
+        if(R.state!=="ready"){
+            const p=document.createElement("p");p.className="scope";
+            p.innerHTML=R.state==="failed"
+                ? '<span style="color:#ffb4b4">generation failed — use "Retry failed rounds"</span>'
+                : '<span class="spin"></span> ' + (R.state==="generating"?"Claude is reading Wikipedia…":"queued…");
+            box.appendChild(p);return;
+        }
+        const rd=R.round;
         if(rd.scope_note){const p=document.createElement("p");p.className="scope";p.textContent=rd.scope_note;box.appendChild(p);}
         rd.questions.forEach((q,qi)=>{
             const c=document.createElement("div");c.className="qcard";
@@ -235,9 +247,9 @@ function renderPreview(d){
                 <div class="meta"><span class="diff">difficulty ${q.difficulty}</span>
                 <a href="${esc(q.source_url)}" target="_blank" rel="noopener">source</a>
                 <span>${esc(q.why_fun||"")}</span></div>`;
-            if(d.state==="ready"&&!q._rerolling){
+            if(d.state!=="locked"&&!q._rerolling){
                 const b=document.createElement("button");b.className="btn small";b.textContent="Reroll";
-                b.onclick=async()=>{try{await api("reroll",{code:S.code,master_pin:S.pin,round:ri,q:qi});refreshMaster();}catch(e){$("m-msg").textContent=e.message;}};
+                b.onclick=async()=>{try{await api("reroll",{code:S.code,master_pin:S.pin,key:R.key,q:qi});refreshMaster();}catch(e){$("m-msg").textContent=e.message;}};
                 c.querySelector(".meta").appendChild(b);
             }
             box.appendChild(c);

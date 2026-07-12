@@ -34,6 +34,8 @@ and rerolls; game night runs from a TV deck. Nobody writes questions.
 ## Ops
 - Service: `systemctl --user {status,restart} triviata` (auto-starts on boot).
 - Passphrase: `~/.config/triviata/config.json`.
+- Generation is per-round on a serial in-process queue (submissions enqueue
+  immediately; crash recovery re-enqueues at boot; PENDING set dedupes).
 - Test hook: `TRIVIATA_STUB_PACK=<pack.json>` in `~/.config/triviata/env`
   makes generation instant (used by the e2e tests); remove for real runs.
 - Pack quality knobs live in `generator/prompt.md`.
@@ -42,8 +44,10 @@ and rerolls; game night runs from a TV deck. Nobody writes questions.
 1. Anyone creates a game (passphrase only, no roster) → gets 4-letter code
    (share) + master PIN (keep).
 2. Family joins with code+passphrase, types their own name, seals 1-2 topics.
-3. Master console → Generate ✨ (Claude reads Wikipedia, ~3-6 min) → proofread,
-   reroll weak questions → Lock 🔒.
+3. Questions generate AUTOMATICALLY as each topic arrives (one ~90s Claude job
+   per round, serial queue) — by game night they're long done. Master console
+   shows live progress ("3/5 rounds ready"), lets the master proofread and
+   reroll all week, then Lock 🔒 (shuffles round order).
 4. TV: deck.html → code+PIN → **sort everyone into teams** (submitted names
    appear as chips; walk-ins who didn't submit can be added; teams renameable)
    → play. Scoring is per team; each round opens with a team guess-the-

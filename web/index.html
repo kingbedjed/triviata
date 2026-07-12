@@ -59,8 +59,7 @@
     <div class="panel">
         <label>Create a new game</label>
         <input id="c-pass" type="password" placeholder="Family passphrase">
-        <label>Players (one per line)</label>
-        <textarea id="c-players" placeholder="Grandma&#10;Jed&#10;Sam&#10;Dana"></textarea>
+        <p class="hint">No roster needed — everyone enters their own name when they submit topics. Teams get formed on the TV on game night.</p>
         <label>Questions per round</label>
         <select id="c-n"><option>4</option><option selected>5</option><option>6</option></select>
         <button class="btn" id="c-go">Create game</button>
@@ -84,8 +83,8 @@
 <!-- SUBMIT -->
 <section class="view" id="v-submit">
     <div class="panel">
-        <label>Who are you?</label>
-        <select id="s-name"></select>
+        <label>Your name (as the scoreboard should show it)</label>
+        <input id="s-name" placeholder="e.g. Grandma" maxlength="24">
         <label>Your secret topic (1 required)</label>
         <input id="s-t1" placeholder="e.g. vintage synthesizers">
         <label>Second topic (optional)</label>
@@ -149,8 +148,7 @@ $("j-go").onclick=async()=>{
 };
 $("c-go").onclick=async()=>{
     try{
-        const players=$("c-players").value.split("\n").map(s=>s.trim()).filter(Boolean);
-        const d=await api("create",{passphrase:$("c-pass").value,players,questions_per_round:+$("c-n").value});
+        const d=await api("create",{passphrase:$("c-pass").value,questions_per_round:+$("c-n").value});
         S.code=d.code;S.pass=$("c-pass").value;S.pin=d.master_pin;keep();
         $("new-code").textContent=d.code;$("new-pin").textContent=d.master_pin;
         view("v-created");
@@ -164,15 +162,14 @@ $("to-master").onclick=e=>{e.preventDefault();if(S.code)$("m-code").value=S.code
 
 // ---- submit + who's-in
 function fillSubmit(st){
-    const sel=$("s-name");sel.innerHTML="";
-    st.players.forEach(p=>{const o=document.createElement("option");o.textContent=p.name;sel.appendChild(o);});
-    if(S.name)sel.value=S.name;
-    renderWho($("s-who"),st.players);
+    if(S.name)$("s-name").value=S.name;
+    renderWho($("s-who"),st.submitted);
 }
-function renderWho(el,players){
+function renderWho(el,submitted){
     el.innerHTML="";
-    players.forEach(p=>{const li=document.createElement("li");
-        li.innerHTML=`${esc(p.name)}<span class="state ${p.submitted?"done":""}">${p.submitted?"sealed ✓":"waiting…"}</span>`;
+    if(!submitted.length){el.innerHTML='<li><span class="state">nobody yet — be first</span></li>';return;}
+    submitted.forEach(n=>{const li=document.createElement("li");
+        li.innerHTML=`${esc(n)}<span class="state done">sealed ✓</span>`;
         el.appendChild(li);});
 }
 let whoTimer=null;
@@ -180,7 +177,7 @@ function pollWho(){
     clearInterval(whoTimer);
     whoTimer=setInterval(async()=>{
         try{const st=await api(`status?code=${S.code}&passphrase=${encodeURIComponent(S.pass)}`);
-            renderWho($("s-who"),st.players);}catch(e){}
+            renderWho($("s-who"),st.submitted);}catch(e){}
     },8000);
 }
 $("s-go").onclick=async()=>{
@@ -190,7 +187,7 @@ $("s-go").onclick=async()=>{
         await api("submit",{code:S.code,passphrase:S.pass,name:S.name,topics});
         $("s-err").innerHTML='<span class="ok">Sealed. See you at trivia night 🎉</span>';
         const st=await api(`status?code=${S.code}&passphrase=${encodeURIComponent(S.pass)}`);
-        renderWho($("s-who"),st.players);
+        renderWho($("s-who"),st.submitted);
     }catch(e){$("s-err").textContent=e.message;}
 };
 
@@ -218,7 +215,7 @@ async function refreshMaster(){
     $("m-deck").href=`deck.html?code=${S.code}`;
     $("m-who").style.display=st==="collecting"?"block":"none";
     if(st==="collecting"){
-        try{const s2=await api(`status?code=${S.code}&passphrase=${encodeURIComponent(S.pass)}`);renderWho($("m-who"),s2.players);}catch(e){}
+        try{const s2=await api(`status?code=${S.code}&passphrase=${encodeURIComponent(S.pass)}`);renderWho($("m-who"),s2.submitted);}catch(e){}
     }
     renderPreview(d);
 }

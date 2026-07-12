@@ -38,6 +38,18 @@
     .login .btn{width:100%}
     .err{color:#ffb4b4;min-height:22px;margin-top:8px;text-align:center}
     .progress{position:fixed;top:12px;right:16px;color:var(--muted);font-size:1.8vh}
+    .chips{display:flex;flex-wrap:wrap;gap:1vh;justify-content:center;margin:2vh 0}
+    .chip{background:var(--panel2);border:1px solid var(--border);border-radius:20px;padding:1vh 1.8vh;font-size:2.4vh;cursor:pointer}
+    .chip:hover{border-color:var(--accent)}
+    .teams{display:flex;gap:1.5vh;justify-content:center;flex-wrap:wrap;margin-top:2vh}
+    .team{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:1.5vh;min-width:24vh;text-align:left}
+    .team.active{border-color:var(--cta);box-shadow:0 0 0 1px var(--cta)}
+    .team input{width:100%;background:none;border:none;border-bottom:1px solid var(--border);color:var(--text);font:inherit;font-size:2.6vh;font-weight:700;padding:.4vh 0;margin-bottom:1vh}
+    .team ul{list-style:none;padding:0;margin:0;min-height:4vh}
+    .team li{font-size:2.2vh;padding:.4vh 0;cursor:pointer;color:var(--text)}
+    .team li:hover{color:#ffb4b4;text-decoration:line-through}
+    .addrow{display:flex;gap:8px;max-width:420px;margin:2vh auto 0}
+    .addrow input{flex:1;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:1.2vh;font:inherit;font-size:2.2vh}
 </style>
 
 <div class="login" id="login">
@@ -56,7 +68,8 @@
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-let pack=null,players=[],code="",scores={},pos={r:0,phase:"splash",q:0,revealed:false};
+let pack=null,submitted=[],code="",teams=null,scores={},pos={r:0,phase:"splash",q:0,revealed:false};
+// teams: [{name, members:[...]}]; scores keyed by team name.
 // phases per round: splash (guess the submitter) -> reveal-submitter -> q0..qN (each ask->reveal) -> next round; end.
 
 const qs=new URLSearchParams(location.search);
@@ -69,12 +82,13 @@ $("go").onclick=async()=>{
         const d=await r.json();
         if(!r.ok)throw new Error(d.err||"failed");
         if(!d.pack)throw new Error("no pack yet — generate it in the master console first");
-        pack=d.pack;players=d.players||[];
+        pack=d.pack;submitted=d.submitted||[];
+        try{teams=JSON.parse(localStorage.getItem("triviata_teams_"+code))}catch(e){}
         try{scores=JSON.parse(localStorage.getItem("triviata_scores_"+code)||"{}")}catch(e){}
-        players.forEach(p=>{if(!(p in scores))scores[p]=0;});
         try{pos=JSON.parse(localStorage.getItem("triviata_pos_"+code))||pos}catch(e){}
-        $("login").style.display="none";$("stagewrap").style.display="flex";$("score").style.display="flex";
-        render();
+        $("login").style.display="none";$("stagewrap").style.display="flex";
+        if(teams&&teams.length){$("score").style.display="flex";render();}
+        else teamSetup();
     }catch(e){$("err").textContent=e.message;}
 };
 
@@ -83,14 +97,64 @@ function saveState(){localStorage.setItem("triviata_scores_"+code,JSON.stringify
 function bump(p,delta){scores[p]=(scores[p]||0)+delta;saveState();renderScore();}
 function renderScore(){
     const el=$("score");el.innerHTML="";
-    players.forEach(p=>{
-        const d=document.createElement("div");d.className="pl";
-        d.innerHTML=`<b>${esc(p)}</b><span class="pts">${scores[p]||0}</span>`;
-        const plus=document.createElement("button");plus.textContent="+";plus.onclick=()=>bump(p,1);
-        const minus=document.createElement("button");minus.textContent="−";minus.onclick=()=>bump(p,-1);
+    (teams||[]).forEach(t=>{
+        const d=document.createElement("div");d.className="pl";d.title=t.members.join(", ");
+        d.innerHTML=`<b>${esc(t.name)}</b><span class="pts">${scores[t.name]||0}</span>`;
+        const plus=document.createElement("button");plus.textContent="+";plus.onclick=()=>bump(t.name,1);
+        const minus=document.createElement("button");minus.textContent="−";minus.onclick=()=>bump(t.name,-1);
         d.append(minus,plus);el.appendChild(d);
     });
 }
+
+// ---- team setup: submitted names + walk-ins -> teams the master shapes ------
+let activeTeam=0;
+function teamSetup(){
+    if(!teams||!teams.length)teams=[{name:"Team 1",members:[]},{name:"Team 2",members:[]}];
+    const assigned=new Set(teams.flatMap(t=>t.members));
+    const extras=JSON.parse(localStorage.getItem("triviata_extras_"+code)||"[]");
+    const pool=[...new Set([...submitted,...extras])].filter(n=>!assigned.has(n));
+    const st=$("stage");
+    st.innerHTML=`<div class="eyebrow">Before we start</div>
+        <h1 class="big" style="font-size:5vh">Sort everyone into teams</h1>
+        <div class="muted">Tap a team to make it active, then tap names to add. Tap a member to remove. Walk-ins welcome below.</div>
+        <div class="chips" id="pool"></div>
+        <div class="teams" id="teambox"></div>
+        <div class="btnrow" style="margin-top:2vh">
+            <button class="btn" id="addteam">+ add a team</button>
+            <button class="btn primary" id="startgame">Start the show</button>
+        </div>
+        <div class="addrow"><input id="extra" placeholder="Add someone who didn't submit"><button class="btn" id="addextra">Add</button></div>`;
+    const poolEl=st.querySelector("#pool");
+    pool.forEach(n=>{const c=document.createElement("div");c.className="chip";c.textContent=n;
+        c.onclick=()=>{teams[activeTeam].members.push(n);saveTeams();teamSetup();};poolEl.appendChild(c);});
+    if(!pool.length)poolEl.innerHTML='<span class="muted">everyone is on a team</span>';
+    const tb=st.querySelector("#teambox");
+    teams.forEach((t,i)=>{
+        const d=document.createElement("div");d.className="team"+(i===activeTeam?" active":"");
+        const inp=document.createElement("input");inp.value=t.name;
+        inp.onclick=e=>e.stopPropagation();
+        inp.onchange=e=>{const old=t.name;t.name=e.target.value.trim()||t.name;
+            if(scores[old]!==undefined){scores[t.name]=scores[old];delete scores[old];}saveTeams();saveState();};
+        const ul=document.createElement("ul");
+        t.members.forEach((m,mi)=>{const li=document.createElement("li");li.textContent=m;
+            li.onclick=e=>{e.stopPropagation();t.members.splice(mi,1);saveTeams();teamSetup();};ul.appendChild(li);});
+        if(!t.members.length){const li=document.createElement("li");li.style.color="var(--muted)";li.textContent="tap names to add…";ul.appendChild(li);}
+        d.append(inp,ul);
+        d.onclick=()=>{activeTeam=i;teamSetup();};
+        tb.appendChild(d);
+    });
+    st.querySelector("#addteam").onclick=()=>{teams.push({name:`Team ${teams.length+1}`,members:[]});activeTeam=teams.length-1;saveTeams();teamSetup();};
+    st.querySelector("#addextra").onclick=()=>{
+        const v=st.querySelector("#extra").value.trim();if(!v)return;
+        extras.push(v);localStorage.setItem("triviata_extras_"+code,JSON.stringify(extras));teamSetup();};
+    st.querySelector("#extra").addEventListener("keydown",e=>{if(e.key==="Enter")st.querySelector("#addextra").click();});
+    st.querySelector("#startgame").onclick=()=>{
+        const real=teams.filter(t=>t.members.length);
+        if(real.length<2){alert("Need at least two teams with members.");return;}
+        teams=real;teams.forEach(t=>{if(!(t.name in scores))scores[t.name]=0;});
+        saveTeams();saveState();$("score").style.display="flex";render();};
+}
+function saveTeams(){localStorage.setItem("triviata_teams_"+code,JSON.stringify(teams));}
 
 function render(){
     renderScore();saveState();
@@ -98,23 +162,23 @@ function render(){
     const R=pack.rounds,rd=R[pos.r];
     $("progress").textContent=pos.r<R.length?`round ${pos.r+1}/${R.length}`:"";
     if(pos.r>=R.length){ // finale
-        const rank=[...players].sort((a,b)=>(scores[b]||0)-(scores[a]||0));
+        const rank=[...teams].sort((a,b)=>(scores[b.name]||0)-(scores[a.name]||0));
         st.innerHTML=`<div class="eyebrow">Final scores</div>
-            <h1 class="big">🏆 ${esc(rank[0]||"")} </h1>
-            <div class="q">${rank.map((p,i)=>`${i+1}. ${esc(p)} — ${scores[p]||0}`).join("<br>")}</div>
-            <div class="btnrow"><button class="btn ghost" onclick="localStorage.removeItem('triviata_pos_'+code);localStorage.removeItem('triviata_scores_'+code);location.reload()">Reset game</button></div>`;
+            <h1 class="big">🏆 ${esc(rank[0]?rank[0].name:"")}</h1>
+            <div class="q">${rank.map((t,i)=>`${i+1}. ${esc(t.name)} — ${scores[t.name]||0} <span class="muted" style="font-size:2.2vh">(${t.members.map(esc).join(", ")})</span>`).join("<br>")}</div>
+            <div class="btnrow"><button class="btn ghost" onclick="['pos','scores','teams','extras'].forEach(k=>localStorage.removeItem('triviata_'+k+'_'+code));location.reload()">Reset game</button></div>`;
         return;
     }
     if(pos.phase==="splash"){
         st.innerHTML=`<div class="eyebrow">Round ${pos.r+1}</div>
             <h1 class="big">${esc(rd.scoped)}</h1>
-            <div class="muted">Whose topic is this? Everyone lock in a guess — right guess = 1 point.</div>
+            <div class="muted">Whose topic is this? Each team, lock in one guess — right guess = +1 team point.</div>
             <div class="btnrow"><button class="btn primary" id="nx">Reveal the submitter</button></div>`;
         $("nx").onclick=()=>{pos.phase="submitter";render();};
     }else if(pos.phase==="submitter"){
         st.innerHTML=`<div class="eyebrow">Round ${pos.r+1} — ${esc(rd.scoped)}</div>
             <h1 class="big">${esc(rd.submitter)}'s round 🎓</h1>
-            <div class="muted">Award +1 to correct guessers below, then let's play.</div>
+            <div class="muted">+1 below for each team that guessed right, then let's play.</div>
             <div class="btnrow"><button class="btn primary" id="nx">First question</button></div>`;
         $("nx").onclick=()=>{pos.phase="q";pos.q=0;pos.revealed=false;render();};
     }else{ // question phase

@@ -39,10 +39,14 @@ and rerolls; game night runs from a TV deck. Nobody writes questions.
 - Pack quality knobs live in `generator/prompt.md`.
 
 ## A game, start to finish
-1. Anyone creates a game (passphrase + roster) → gets 4-letter code (share) +
-   master PIN (keep).
-2. Family joins with code+passphrase, picks their name, seals 1-2 topics.
+1. Anyone creates a game (passphrase only, no roster) → gets 4-letter code
+   (share) + master PIN (keep).
+2. Family joins with code+passphrase, types their own name, seals 1-2 topics.
 3. Master console → Generate ✨ (Claude reads Wikipedia, ~3-6 min) → proofread,
    reroll weak questions → Lock 🔒.
-4. TV: deck.html → code+PIN → play. Space/Enter advances; every answer card
-   has accepted alternates + the Wikipedia source link.
+4. TV: deck.html → code+PIN → **sort everyone into teams** (submitted names
+   appear as chips; walk-ins who didn't submit can be added; teams renameable)
+   → play. Scoring is per team; each round opens with a team guess-the-
+   submitter bonus (+1). Space/Enter advances; answer cards carry accepted
+   alternates + the Wikipedia source link. Teams/scores/position persist in
+   the TV browser.

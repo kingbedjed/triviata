@@ -130,12 +130,11 @@ class H(BaseHTTPRequestHandler):
                 g = self._auth_family(q)
                 return self._send(200, {
                     "state": g["state"], "config": g["config"],
-                    "players": [{"name": p, "submitted": p in g["topics"]}
-                                for p in g["players"]]})
+                    "submitted": sorted(g["topics"].keys())})
             if u.path == "/api/pack":
                 g = self._auth_master(q)
                 return self._send(200, {"state": g["state"], "config": g["config"],
-                                        "players": g["players"],
+                                        "submitted": sorted(g["topics"].keys()),
                                         "pack": g.get("pack")})
             return self._send(404, {"err": "no route"})
         except PermissionError as e:
@@ -149,13 +148,10 @@ class H(BaseHTTPRequestHandler):
             if self.path == "/api/create":
                 if b.get("passphrase") != config()["passphrase"]:
                     raise PermissionError("wrong passphrase")
-                players = [p.strip() for p in b.get("players", []) if NAME_RE.match(p.strip())]
-                if not (2 <= len(players) <= 12):
-                    raise ValueError("2-12 players")
                 npq = max(3, min(8, int(b.get("questions_per_round", 5))))
                 code = "".join(random.choices(string.ascii_uppercase, k=4))
                 pin = "".join(random.choices(string.digits, k=6))
-                game = {"code": code, "pin": pin, "players": players,
+                game = {"code": code, "pin": pin,
                         "config": {"questions_per_round": npq},
                         "topics": {}, "state": "collecting"}
                 save(game)
@@ -166,8 +162,8 @@ class H(BaseHTTPRequestHandler):
                 if g["state"] != "collecting":
                     raise ValueError("topics are closed for this game")
                 name = (b.get("name") or "").strip()
-                if name not in g["players"]:
-                    raise PermissionError("name not on the roster")
+                if not NAME_RE.match(name):
+                    raise ValueError("that name won't fit on a scoreboard")
                 topics = [t.strip() for t in b.get("topics", [])
                           if isinstance(t, str) and 2 <= len(t.strip()) <= 120]
                 if not (1 <= len(topics) <= 2):

@@ -1,0 +1,240 @@
+{
+ "rounds": [
+  {
+   "topic": "opera",
+   "scoped": "Opera history, origins, voice types, and landmark early works",
+   "scope_note": "Narrowed the broad topic 'opera' to its origins and famous firsts using the main Opera article.",
+   "submitter": "Grandma",
+   "questions": [
+    {
+     "q": "The word 'opera' comes straight from Italian, where it literally means what everyday English word?",
+     "type": "open",
+     "answer": "work",
+     "alternates": [
+      "a work"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/Opera",
+     "difficulty": 1,
+     "why_fun": "opera just means 'work'"
+    },
+    {
+     "q": "Which Italian composer's 1607 work L'Orfeo is called the earliest opera still regularly performed today?",
+     "type": "open",
+     "answer": "Claudio Monteverdi",
+     "alternates": [
+      "Monteverdi"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/Opera",
+     "difficulty": 2,
+     "why_fun": "the first opera still staged"
+    },
+    {
+     "q": "In 18th-century opera seria, the starring high male roles were usually sung by what type of surgically altered male singer?",
+     "type": "open",
+     "answer": "castrato",
+     "alternates": [
+      "castrati",
+      "a castrato"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/Opera",
+     "difficulty": 3,
+     "why_fun": "the age of the castrati"
+    },
+    {
+     "q": "The oldest opera score that still survives is a 1600 work by Jacopo Peri named after which mythological woman?",
+     "type": "mc",
+     "choices": [
+      "Dafne",
+      "Euridice",
+      "L'Orfeo",
+      "Dido and Aeneas"
+     ],
+     "answer": "Euridice",
+     "alternates": [
+      "Euridice (Peri)"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/Opera",
+     "difficulty": 5,
+     "why_fun": "oldest surviving score, 1600"
+    }
+   ]
+  },
+  {
+   "topic": "light microscopy",
+   "scoped": "The optical/light microscope: history, key figures, and the diffraction limit",
+   "scope_note": "",
+   "submitter": "Jed",
+   "questions": [
+    {
+     "q": "Placing special oil between the objective lens and the slide raises the numerical aperture, which improves what \u2014 a microscope's power to distinguish fine detail?",
+     "type": "open",
+     "answer": "resolution",
+     "alternates": [
+      "resolving power"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/Optical_microscope",
+     "difficulty": 1,
+     "why_fun": "the oil-immersion trick"
+    },
+    {
+     "q": "Which Dutch cloth merchant and self-taught lens grinder is credited with bringing the microscope to the attention of biologists?",
+     "type": "open",
+     "answer": "Antonie van Leeuwenhoek",
+     "alternates": [
+      "Leeuwenhoek",
+      "van Leeuwenhoek"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/Optical_microscope",
+     "difficulty": 2,
+     "why_fun": "the draper who saw microbes"
+    },
+    {
+     "q": "Frits Zernike won the 1953 Nobel Prize in Physics for inventing what illumination method that makes transparent living cells visible?",
+     "type": "open",
+     "answer": "phase contrast",
+     "alternates": [
+      "phase-contrast microscopy",
+      "phase contrast illumination"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/Optical_microscope",
+     "difficulty": 4,
+     "why_fun": "seeing the invisible cell"
+    },
+    {
+     "q": "Ernst Abbe's diffraction limit caps an ordinary visible-light microscope's resolution at roughly what size?",
+     "type": "mc",
+     "choices": [
+      "20 nm",
+      "200 nm",
+      "2 micrometers",
+      "20 micrometers"
+     ],
+     "answer": "200 nm",
+     "alternates": [
+      "about 200 nm",
+      "0.2 micrometers",
+      "200 nanometers"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/Optical_microscope",
+     "difficulty": 5,
+     "why_fun": "Abbe's 200 nm wall"
+    }
+   ]
+  },
+  {
+   "topic": "The Beatles",
+   "scoped": "The Beatles' formation, lineup, and early career",
+   "scope_note": "",
+   "submitter": "Sam",
+   "questions": [
+    {
+     "q": "In which English port city did the Beatles form in 1960?",
+     "type": "open",
+     "answer": "Liverpool",
+     "alternates": [],
+     "source_url": "https://en.wikipedia.org/wiki/The_Beatles",
+     "difficulty": 1,
+     "why_fun": "hometown gimme"
+    },
+    {
+     "q": "What was the title of the Beatles' first single, released in October 1962?",
+     "type": "open",
+     "answer": "Love Me Do",
+     "alternates": [],
+     "source_url": "https://en.wikipedia.org/wiki/The_Beatles",
+     "difficulty": 2,
+     "why_fun": "where it all began"
+    },
+    {
+     "q": "When Ringo Starr joined in August 1962, which original drummer did he replace?",
+     "type": "open",
+     "answer": "Pete Best",
+     "alternates": [
+      "Best"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/The_Beatles",
+     "difficulty": 3,
+     "why_fun": "the sacked drummer"
+    },
+    {
+     "q": "Before Paul McCartney switched to bass, which art-student early member played bass and then left the band?",
+     "type": "mc",
+     "choices": [
+      "Stuart Sutcliffe",
+      "Klaus Voormann",
+      "Jimmy Nicol",
+      "Tony Sheridan"
+     ],
+     "answer": "Stuart Sutcliffe",
+     "alternates": [
+      "Sutcliffe",
+      "Stu Sutcliffe"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/The_Beatles",
+     "difficulty": 5,
+     "why_fun": "the lost Beatle bassist"
+    }
+   ]
+  },
+  {
+   "topic": "the abandoned Rochester subway",
+   "scoped": "The Rochester Subway: its canal-bed route, closure, and afterlife",
+   "scope_note": "",
+   "submitter": "Dana",
+   "questions": [
+    {
+     "q": "The Rochester Subway was unusually built in the drained bed of which famous nineteenth-century canal?",
+     "type": "open",
+     "answer": "Erie Canal",
+     "alternates": [
+      "the Erie Canal"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/Rochester_Subway",
+     "difficulty": 1,
+     "why_fun": "canal became a subway"
+    },
+    {
+     "q": "In what year did the Rochester Subway open to passengers?",
+     "type": "open",
+     "answer": "1927",
+     "alternates": [
+      "late 1920s"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/Rochester_Subway",
+     "difficulty": 2,
+     "why_fun": "opened December 1927"
+    },
+    {
+     "q": "The city voted to close the subway in the 1950s so its route could instead be used for what kind of road, connecting to the New York State Thruway?",
+     "type": "open",
+     "answer": "a highway",
+     "alternates": [
+      "expressway",
+      "freeway",
+      "Thruway connector"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/Rochester_Subway",
+     "difficulty": 3,
+     "why_fun": "killed for a highway"
+    },
+    {
+     "q": "Passenger service ended in 1956, but freight trains kept rumbling through the tunnel until what year, when Gannett moved its newspaper printing out of downtown?",
+     "type": "mc",
+     "choices": [
+      "1962",
+      "1978",
+      "1997",
+      "2011"
+     ],
+     "answer": "1997",
+     "alternates": [
+      "late 1990s"
+     ],
+     "source_url": "https://en.wikipedia.org/wiki/Rochester_Subway",
+     "difficulty": 5,
+     "why_fun": "freight ran until 1997"
+    }
+   ]
+  }
+ ]
+}

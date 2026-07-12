@@ -1,0 +1,9 @@
+{
+  "config": {"questions_per_round": 4},
+  "topics": [
+    {"submitter": "Grandma", "topic": "opera"},
+    {"submitter": "Jed", "topic": "light microscopy"},
+    {"submitter": "Sam", "topic": "The Beatles"},
+    {"submitter": "Dana", "topic": "the abandoned Rochester subway"}
+  ]
+}

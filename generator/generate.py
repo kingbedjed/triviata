@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Triviata pack generator — runs a headless Claude job and validates the pack.
+
+Usage: generate.py <game.json> [out.json]
+game.json: {"config": {"questions_per_round": 4},
+            "topics": [{"submitter": "Dana", "topic": "opera"}, ...]}
+
+This is the exact path the server will use (spawned on the master's Generate
+click), so the prototype and production share one code path.
+"""
+import json
+import re
+import subprocess
+import sys
+import pathlib
+
+HERE = pathlib.Path(__file__).parent
+
+
+def build_prompt(game):
+    tpl = (HERE / "prompt.md").read_text()
+    topics = "\n".join(f"- {t['submitter']} → {t['topic']}" for t in game["topics"])
+    n = int(game.get("config", {}).get("questions_per_round", 4))
+    return tpl.replace("{TOPICS}", topics).replace("{N_QUESTIONS}", str(n))
+
+
+def run_claude(prompt):
+    r = subprocess.run(
+        ["claude", "-p", prompt, "--allowedTools", "WebFetch,WebSearch"],
+        capture_output=True, text=True, timeout=900)
+    if r.returncode != 0:
+        raise RuntimeError(f"claude exited {r.returncode}: {r.stderr[:400]}")
+    return r.stdout.strip()
+
+
+def parse_pack(text):
+    # tolerate a stray fence or preamble: grab the outermost JSON object
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        raise ValueError("no JSON object in output")
+    return json.loads(m.group(0))
+
+
+def validate(pack, game):
+    errs = []
+    n = int(game.get("config", {}).get("questions_per_round", 4))
+    rounds = pack.get("rounds")
+    if not isinstance(rounds, list) or len(rounds) != len(game["topics"]):
+        errs.append(f"expected {len(game['topics'])} rounds")
+        return errs
+    submitted = {t["submitter"] for t in game["topics"]}
+    for i, rd in enumerate(rounds):
+        where = f"round {i+1} ({rd.get('topic', '?')})"
+        if rd.get("submitter") not in submitted:
+            errs.append(f"{where}: unknown submitter")
+        qs = rd.get("questions", [])
+        if len(qs) != n:
+            errs.append(f"{where}: {len(qs)} questions, wanted {n}")
+        mc = 0
+        for j, q in enumerate(qs):
+            w = f"{where} q{j+1}"
+            for field in ("q", "answer", "source_url", "difficulty", "type"):
+                if field not in q:
+                    errs.append(f"{w}: missing {field}")
+            if q.get("type") == "mc":
+                mc += 1
+                ch = q.get("choices", [])
+                if not (3 <= len(ch) <= 5):
+                    errs.append(f"{w}: mc needs 3-5 choices")
+                elif q.get("answer") not in ch:
+                    errs.append(f"{w}: answer not among choices")
+            if not str(q.get("source_url", "")).startswith("https://en.wikipedia.org/wiki/"):
+                errs.append(f"{w}: source_url not an en.wikipedia article")
+            d = q.get("difficulty")
+            if not (isinstance(d, int) and 1 <= d <= 5):
+                errs.append(f"{w}: bad difficulty")
+            if isinstance(q.get("answer"), str) and q.get("q") and \
+               q["answer"].lower() in q["q"].lower() and len(q["answer"]) > 3:
+                errs.append(f"{w}: answer appears in question text")
+        if mc > 1:
+            errs.append(f"{where}: {mc} multiple-choice questions (max 1)")
+        # ramp: last question should out-rank the first
+        if qs and all(isinstance(q.get("difficulty"), int) for q in qs):
+            if qs[-1]["difficulty"] <= qs[0]["difficulty"]:
+                errs.append(f"{where}: no difficulty ramp")
+    return errs
+
+
+def main():
+    game = json.loads(pathlib.Path(sys.argv[1]).read_text())
+    out = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "pack.json")
+    prompt = build_prompt(game)
+    for attempt in (1, 2):
+        print(f"→ claude run (attempt {attempt})…", file=sys.stderr)
+        text = run_claude(prompt)
+        try:
+            pack = parse_pack(text)
+        except ValueError as e:
+            print(f"  parse failed: {e}", file=sys.stderr)
+            prompt += "\n\nREMINDER: output ONLY the JSON object."
+            continue
+        errs = validate(pack, game)
+        if not errs:
+            out.write_text(json.dumps(pack, indent=1))
+            print(f"✓ pack valid → {out}", file=sys.stderr)
+            return 0
+        print("  validation errors:\n   - " + "\n   - ".join(errs), file=sys.stderr)
+        prompt += ("\n\nYour previous output had these problems — fix ALL of them:\n- "
+                   + "\n- ".join(errs))
+    print("✗ gave up after 2 attempts", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -142,6 +142,7 @@ def do_reroll(code, key, qi):
             q = r["round"]["questions"][qi]
             q["q"] = "[rerolled] " + q["q"]
             q.pop("_rerolling", None)
+            q.pop("_accepted", None)
             save(game)
         return
     ppath = DATA / f"{code}.{abs(hash(key))}.reroll.json"
@@ -284,6 +285,22 @@ class H(BaseHTTPRequestHandler):
                 r["round"]["questions"][qi]["_rerolling"] = True
                 save(g)
                 JOBS.put(("reroll", g["code"], key, qi))
+                return self._send(200, {"ok": True})
+
+            if self.path == "/api/accept":
+                g = self._auth_master(b)
+                if g["state"] == "locked":
+                    raise ValueError("pack is locked")
+                key, qi = str(b["key"]), int(b["q"])
+                r = next((x for x in g["rounds"] if x["key"] == key), None)
+                if not (r and r["state"] == "ready"):
+                    raise ValueError("that round isn't ready")
+                q = r["round"]["questions"][qi]
+                if b.get("accepted", True):
+                    q["_accepted"] = True
+                else:
+                    q.pop("_accepted", None)
+                save(g)
                 return self._send(200, {"ok": True})
 
             if self.path == "/api/lock":

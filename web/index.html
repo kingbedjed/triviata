@@ -40,6 +40,16 @@
     h3.round{margin:18px 0 4px;font-family:Georgia,serif}
     .scope{color:var(--muted);font-size:13px;margin:0 0 6px}
     .view{display:none}.view.on{display:block}
+    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:4px 0 12px}
+    .stat{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:8px 10px;text-align:center}
+    .stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+    .stat span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+    .stat.good b{color:var(--good)}
+    .stat.warn b{color:var(--warn)}
+    .qcard.accepted{border-color:var(--good)}
+    .qcard .btn.small.on{border-color:var(--good);color:var(--good)}
+    .abar{height:6px;background:var(--panel2);border-radius:3px;overflow:hidden;margin:0 0 12px}
+    .abar div{height:100%;background:var(--good);transition:width .3s}
     .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--muted);border-top-color:var(--text);border-radius:50%;animation:r 1s linear infinite;vertical-align:-2px}
     @keyframes r{to{transform:rotate(360deg)}}
 </style>
@@ -110,6 +120,8 @@
     </div>
     <div id="m-console" style="display:none">
         <div class="panel">
+            <div class="stats" id="m-stats"></div>
+            <div class="abar" id="m-abar" style="display:none"><div></div></div>
             <div id="m-state"></div>
             <ul class="who" id="m-who"></ul>
             <button class="btn primary" id="m-generate" style="display:none">Generate the pack ✨</button>
@@ -206,6 +218,19 @@ async function refreshMaster(){
     const ready=rounds.filter(r=>r.state==="ready").length;
     const failed=rounds.filter(r=>r.state==="failed").length;
     const pending=rounds.length-ready-failed;
+    const queued=rounds.filter(r=>r.state==="queued").length;
+    const gen=rounds.filter(r=>r.state==="generating").length;
+    const allQ=rounds.filter(r=>r.state==="ready").flatMap(r=>r.round.questions);
+    const acc=allQ.filter(q=>q._accepted).length;
+    const people=(d.submitted||[]).length;
+    $("m-stats").innerHTML=`
+        <div class="stat"><b>${people}</b><span>submitted</span></div>
+        <div class="stat"><b>${rounds.length}</b><span>topics</span></div>
+        <div class="stat ${queued+gen?"warn":""}"><b>${queued+gen}</b><span>queued/making</span></div>
+        <div class="stat ${ready===rounds.length&&rounds.length?"good":""}"><b>${ready}</b><span>rounds ready</span></div>
+        <div class="stat ${allQ.length&&acc===allQ.length?"good":""}"><b>${acc}/${allQ.length}</b><span>accepted by you</span></div>`;
+    $("m-abar").style.display=allQ.length?"block":"none";
+    if(allQ.length)$("m-abar").firstElementChild.style.width=(acc/allQ.length*100)+"%";
     if(st==="locked")$("m-state").innerHTML="<b>Locked 🔒</b> Ready for game night.";
     else if(!rounds.length)$("m-state").innerHTML="<b>Waiting for the first topic…</b> questions generate automatically as each one arrives.";
     else $("m-state").innerHTML=`<b>${ready}/${rounds.length} rounds ready.</b>`+
@@ -242,20 +267,29 @@ function renderPreview(d){
             const c=document.createElement("div");c.className="qcard";
             const choices=q.type==="mc"?`<div class="meta">choices: ${q.choices.map(esc).join(" · ")}</div>`:"";
             const alts=(q.alternates&&q.alternates.length)?` <span style="color:var(--muted)">(also: ${q.alternates.map(esc).join(", ")})</span>`:"";
+            if(q._accepted)c.classList.add("accepted");
             c.innerHTML=`<div class="q">${q._rerolling?'<span class="spin"></span> rerolling…':esc(q.q)}</div>${choices}
                 <div class="a">→ ${esc(q.answer)}${alts}</div>
                 <div class="meta"><span class="diff">difficulty ${q.difficulty}</span>
                 <a href="${esc(q.source_url)}" target="_blank" rel="noopener">source</a>
                 <span>${esc(q.why_fun||"")}</span></div>`;
             if(d.state!=="locked"&&!q._rerolling){
+                const ok=document.createElement("button");
+                ok.className="btn small"+(q._accepted?" on":"");
+                ok.textContent=q._accepted?"Accepted ✓":"Accept";
+                ok.onclick=async()=>{try{await api("accept",{code:S.code,master_pin:S.pin,key:R.key,q:qi,accepted:!q._accepted});refreshMaster();}catch(e){$("m-msg").textContent=e.message;}};
                 const b=document.createElement("button");b.className="btn small";b.textContent="Reroll";
                 b.onclick=async()=>{try{await api("reroll",{code:S.code,master_pin:S.pin,key:R.key,q:qi});refreshMaster();}catch(e){$("m-msg").textContent=e.message;}};
-                c.querySelector(".meta").appendChild(b);
+                c.querySelector(".meta").append(ok,b);
             }
             box.appendChild(c);
         });
     });
 }
 $("m-generate").onclick=async()=>{try{await api("generate",{code:S.code,master_pin:S.pin});refreshMaster();}catch(e){$("m-msg").textContent=e.message;}};
-$("m-lock").onclick=async()=>{try{await api("lock",{code:S.code,master_pin:S.pin});refreshMaster();}catch(e){$("m-msg").textContent=e.message;}};
+$("m-lock").onclick=async()=>{
+    const bar=$("m-abar").firstElementChild;
+    const full=bar&&bar.style.width==="100%";
+    if(!full&&!confirm("You haven't accepted every question yet — lock anyway?"))return;
+    try{await api("lock",{code:S.code,master_pin:S.pin});refreshMaster();}catch(e){$("m-msg").textContent=e.message;}};
 </script>

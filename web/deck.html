@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triviata — deck</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230f1216'/%3E%3Ctext x='50' y='72' font-family='Georgia,serif' font-size='58' fill='%237c93b5' text-anchor='middle'%3E%3F%3C/text%3E%3C/svg%3E">
+<style>
+    :root{--bg:#0f1216;--panel:#161a20;--panel2:#1b2028;--border:#2a2f37;--text:#e7e9ec;--muted:#8b929c;--accent:#7c93b5;--cta:#8ea9d6;--good:#22c55e;--warn:#f0c05a}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;line-height:1.4;min-height:100vh;display:flex;flex-direction:column}
+    #stagewrap{flex:1;display:flex;align-items:center;justify-content:center;padding:4vh 5vw}
+    .stage{max-width:1100px;width:100%;text-align:center}
+    .eyebrow{color:var(--accent);font-size:2.2vh;letter-spacing:.24em;text-transform:uppercase;font-weight:700}
+    .big{font-family:Georgia,serif;font-weight:800;font-size:6.4vh;margin:2vh 0;line-height:1.2}
+    .q{font-size:4.6vh;margin:3vh 0;line-height:1.35}
+    .choices{display:grid;grid-template-columns:1fr 1fr;gap:1.6vh;max-width:820px;margin:2vh auto}
+    .choice{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:2vh;font-size:3vh}
+    .answer{color:var(--good);font-size:4.6vh;font-weight:800;margin:2vh 0 0}
+    .alts{color:var(--muted);font-size:2.4vh}
+    .srcrow{margin-top:2vh;font-size:2vh}
+    .srcrow a{color:var(--accent)}
+    .muted{color:var(--muted);font-size:2.4vh}
+    .btnrow{display:flex;gap:10px;justify-content:center;margin-top:4vh;flex-wrap:wrap}
+    .btn{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:1.6vh 3vh;font:inherit;font-size:2.4vh;font-weight:600;cursor:pointer}
+    .btn:hover{border-color:var(--accent)}
+    .btn.primary{background:var(--cta);border-color:var(--cta);color:#0f1216}
+    .btn.ghost{border-style:dashed;color:var(--muted)}
+    /* scoreboard */
+    #score{border-top:1px solid var(--border);padding:1.2vh 2vw;display:flex;gap:1vw;justify-content:center;flex-wrap:wrap;background:var(--panel)}
+    .pl{display:flex;align-items:center;gap:.6vw;background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:.8vh 1vw}
+    .pl b{font-size:2.2vh}
+    .pl .pts{font-size:2.6vh;font-weight:800;min-width:3.2vh;text-align:center;font-variant-numeric:tabular-nums}
+    .pl button{background:none;border:1px solid var(--border);color:var(--text);border-radius:8px;font-size:2vh;width:3.2vh;height:3.2vh;cursor:pointer;line-height:1}
+    .pl button:hover{border-color:var(--accent)}
+    /* login */
+    .login{max-width:420px;margin:12vh auto;padding:0 16px}
+    .login input{width:100%;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:12px;font:inherit;margin-bottom:10px}
+    .login .btn{width:100%}
+    .err{color:#ffb4b4;min-height:22px;margin-top:8px;text-align:center}
+    .progress{position:fixed;top:12px;right:16px;color:var(--muted);font-size:1.8vh}
+</style>
+
+<div class="login" id="login">
+    <div class="eyebrow" style="text-align:center">Triviata</div>
+    <h1 class="big" style="font-size:5vh;text-align:center">The Deck</h1>
+    <input id="code" placeholder="Game code" maxlength="4" style="text-transform:uppercase">
+    <input id="pin" type="password" placeholder="Master PIN">
+    <button class="btn primary" id="go">Start the show</button>
+    <div class="err" id="err"></div>
+</div>
+
+<div id="stagewrap" style="display:none"><div class="stage" id="stage"></div></div>
+<div id="score" style="display:none"></div>
+<div class="progress" id="progress"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+let pack=null,players=[],code="",scores={},pos={r:0,phase:"splash",q:0,revealed:false};
+// phases per round: splash (guess the submitter) -> reveal-submitter -> q0..qN (each ask->reveal) -> next round; end.
+
+const qs=new URLSearchParams(location.search);
+if(qs.get("code"))$("code").value=qs.get("code");
+
+$("go").onclick=async()=>{
+    code=$("code").value.trim().toUpperCase();
+    try{
+        const r=await fetch(`api/pack?code=${code}&master_pin=${encodeURIComponent($("pin").value.trim())}&_=${Date.now()}`);
+        const d=await r.json();
+        if(!r.ok)throw new Error(d.err||"failed");
+        if(!d.pack)throw new Error("no pack yet — generate it in the master console first");
+        pack=d.pack;players=d.players||[];
+        try{scores=JSON.parse(localStorage.getItem("triviata_scores_"+code)||"{}")}catch(e){}
+        players.forEach(p=>{if(!(p in scores))scores[p]=0;});
+        try{pos=JSON.parse(localStorage.getItem("triviata_pos_"+code))||pos}catch(e){}
+        $("login").style.display="none";$("stagewrap").style.display="flex";$("score").style.display="flex";
+        render();
+    }catch(e){$("err").textContent=e.message;}
+};
+
+function saveState(){localStorage.setItem("triviata_scores_"+code,JSON.stringify(scores));
+                     localStorage.setItem("triviata_pos_"+code,JSON.stringify(pos));}
+function bump(p,delta){scores[p]=(scores[p]||0)+delta;saveState();renderScore();}
+function renderScore(){
+    const el=$("score");el.innerHTML="";
+    players.forEach(p=>{
+        const d=document.createElement("div");d.className="pl";
+        d.innerHTML=`<b>${esc(p)}</b><span class="pts">${scores[p]||0}</span>`;
+        const plus=document.createElement("button");plus.textContent="+";plus.onclick=()=>bump(p,1);
+        const minus=document.createElement("button");minus.textContent="−";minus.onclick=()=>bump(p,-1);
+        d.append(minus,plus);el.appendChild(d);
+    });
+}
+
+function render(){
+    renderScore();saveState();
+    const st=$("stage");
+    const R=pack.rounds,rd=R[pos.r];
+    $("progress").textContent=pos.r<R.length?`round ${pos.r+1}/${R.length}`:"";
+    if(pos.r>=R.length){ // finale
+        const rank=[...players].sort((a,b)=>(scores[b]||0)-(scores[a]||0));
+        st.innerHTML=`<div class="eyebrow">Final scores</div>
+            <h1 class="big">🏆 ${esc(rank[0]||"")} </h1>
+            <div class="q">${rank.map((p,i)=>`${i+1}. ${esc(p)} — ${scores[p]||0}`).join("<br>")}</div>
+            <div class="btnrow"><button class="btn ghost" onclick="localStorage.removeItem('triviata_pos_'+code);localStorage.removeItem('triviata_scores_'+code);location.reload()">Reset game</button></div>`;
+        return;
+    }
+    if(pos.phase==="splash"){
+        st.innerHTML=`<div class="eyebrow">Round ${pos.r+1}</div>
+            <h1 class="big">${esc(rd.scoped)}</h1>
+            <div class="muted">Whose topic is this? Everyone lock in a guess — right guess = 1 point.</div>
+            <div class="btnrow"><button class="btn primary" id="nx">Reveal the submitter</button></div>`;
+        $("nx").onclick=()=>{pos.phase="submitter";render();};
+    }else if(pos.phase==="submitter"){
+        st.innerHTML=`<div class="eyebrow">Round ${pos.r+1} — ${esc(rd.scoped)}</div>
+            <h1 class="big">${esc(rd.submitter)}'s round 🎓</h1>
+            <div class="muted">Award +1 to correct guessers below, then let's play.</div>
+            <div class="btnrow"><button class="btn primary" id="nx">First question</button></div>`;
+        $("nx").onclick=()=>{pos.phase="q";pos.q=0;pos.revealed=false;render();};
+    }else{ // question phase
+        const q=rd.questions[pos.q];
+        const choices=q.type==="mc"?`<div class="choices">${q.choices.map((c,i)=>`<div class="choice">${"ABCD"[i]||""}&nbsp; ${esc(c)}</div>`).join("")}</div>`:"";
+        const reveal=pos.revealed?`
+            <div class="answer">${esc(q.answer)}</div>
+            ${(q.alternates&&q.alternates.length)?`<div class="alts">also accept: ${q.alternates.map(esc).join(" · ")}</div>`:""}
+            <div class="srcrow"><a href="${esc(q.source_url)}" target="_blank" rel="noopener">Wikipedia source</a> — settle all arguments there</div>`:"";
+        const last=pos.q===rd.questions.length-1;
+        st.innerHTML=`<div class="eyebrow">Round ${pos.r+1} — ${esc(rd.scoped)} · Q${pos.q+1}/${rd.questions.length} · difficulty ${q.difficulty}</div>
+            <div class="q">${esc(q.q)}</div>${choices}${reveal}
+            <div class="btnrow">
+                ${pos.revealed?`<button class="btn primary" id="nx">${last?"End of round →":"Next question →"}</button>`
+                              :`<button class="btn primary" id="rv">Reveal answer</button>`}
+                <button class="btn ghost" id="skip">Skip question</button>
+            </div>`;
+        const adv=()=>{if(last){pos.r++;pos.phase="splash";pos.q=0;}else{pos.q++;}pos.revealed=false;render();};
+        if(pos.revealed)$("nx").onclick=adv;else $("rv").onclick=()=>{pos.revealed=true;render();};
+        $("skip").onclick=adv;
+    }
+}
+// keyboard: space/enter advances, arrows navigate
+document.addEventListener("keydown",e=>{
+    if(!pack||$("login").style.display!=="none")return;
+    if(e.key===" "||e.key==="Enter"){e.preventDefault();
+        const b=document.querySelector("#stage .btn.primary");if(b)b.click();}
+});
+</script>

@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triviata — family trivia night</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230f1216'/%3E%3Ctext x='50' y='72' font-family='Georgia,serif' font-size='58' fill='%237c93b5' text-anchor='middle'%3E%3F%3C/text%3E%3C/svg%3E">
+<style>
+    :root{--bg:#0f1216;--panel:#161a20;--panel2:#1b2028;--border:#2a2f37;--text:#e7e9ec;--muted:#8b929c;--accent:#7c93b5;--cta:#8ea9d6;--good:#22c55e;--warn:#f0c05a}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;line-height:1.5}
+    header{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:baseline;gap:12px}
+    header h1{font-size:19px;margin:0;font-weight:800;font-family:Georgia,serif}
+    header .tag{color:var(--muted);font-size:13px}
+    main{max-width:560px;margin:0 auto;padding:20px 16px 60px}
+    .panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px}
+    label{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:12px 0 6px;font-weight:600}
+    label:first-child{margin-top:0}
+    input,select,textarea{width:100%;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:10px;font:inherit}
+    textarea{resize:vertical;min-height:70px}
+    .btn{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:11px 16px;font:inherit;font-weight:600;cursor:pointer;width:100%;margin-top:12px}
+    .btn:hover{border-color:var(--accent)}
+    .btn.primary{background:var(--cta);border-color:var(--cta);color:#0f1216}
+    .btn.small{width:auto;padding:6px 12px;font-size:13px;margin:0}
+    .row{display:flex;gap:8px}
+    .err{color:#ffb4b4;font-size:14px;min-height:20px;margin-top:8px}
+    .ok{color:var(--good)}
+    .who{list-style:none;padding:0;margin:8px 0}
+    .who li{display:flex;gap:10px;padding:8px 4px;border-bottom:1px solid var(--border);font-size:15px}
+    .who .state{margin-left:auto;color:var(--muted)}
+    .who .done{color:var(--good)}
+    .bigcode{font-size:34px;font-weight:800;letter-spacing:.2em;text-align:center;font-family:Georgia,serif}
+    .pin{font-size:22px;font-weight:700;letter-spacing:.15em;text-align:center;color:var(--warn)}
+    .hint{color:var(--muted);font-size:13px}
+    .qcard{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--panel2)}
+    .qcard .q{font-size:14px}
+    .qcard .a{color:var(--good);font-size:13px;margin-top:4px}
+    .qcard .meta{color:var(--muted);font-size:12px;margin-top:4px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .qcard a{color:var(--accent)}
+    .diff{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:1px 8px;font-size:11px}
+    h3.round{margin:18px 0 4px;font-family:Georgia,serif}
+    .scope{color:var(--muted);font-size:13px;margin:0 0 6px}
+    .view{display:none}.view.on{display:block}
+    .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--muted);border-top-color:var(--text);border-radius:50%;animation:r 1s linear infinite;vertical-align:-2px}
+    @keyframes r{to{transform:rotate(360deg)}}
+</style>
+
+<header><h1>Triviata</h1><span class="tag">nobody writes the questions</span></header>
+<main>
+
+<!-- HOME -->
+<section class="view on" id="v-home">
+    <div class="panel">
+        <label>Join a game</label>
+        <div class="row"><input id="j-code" placeholder="Game code (4 letters)" maxlength="4" style="text-transform:uppercase">
+        <input id="j-pass" type="password" placeholder="Family passphrase"></div>
+        <button class="btn primary" id="j-go">Join</button>
+        <div class="err" id="j-err"></div>
+    </div>
+    <div class="panel">
+        <label>Create a new game</label>
+        <input id="c-pass" type="password" placeholder="Family passphrase">
+        <label>Players (one per line)</label>
+        <textarea id="c-players" placeholder="Grandma&#10;Jed&#10;Sam&#10;Dana"></textarea>
+        <label>Questions per round</label>
+        <select id="c-n"><option>4</option><option selected>5</option><option>6</option></select>
+        <button class="btn" id="c-go">Create game</button>
+        <div class="err" id="c-err"></div>
+    </div>
+    <p class="hint" style="text-align:center">Master running game night? <a href="#" id="to-master">Master console</a> · <a href="deck.html">TV deck</a></p>
+</section>
+
+<!-- CREATED -->
+<section class="view" id="v-created">
+    <div class="panel">
+        <label>Share this code with the family</label>
+        <div class="bigcode" id="new-code"></div>
+        <label>Master PIN — keep it to yourself</label>
+        <div class="pin" id="new-pin"></div>
+        <p class="hint">The PIN unlocks the question preview and the TV deck. Anyone with the family passphrase + code can submit topics.</p>
+        <button class="btn primary" id="created-continue">Submit my topics →</button>
+    </div>
+</section>
+
+<!-- SUBMIT -->
+<section class="view" id="v-submit">
+    <div class="panel">
+        <label>Who are you?</label>
+        <select id="s-name"></select>
+        <label>Your secret topic (1 required)</label>
+        <input id="s-t1" placeholder="e.g. vintage synthesizers">
+        <label>Second topic (optional)</label>
+        <input id="s-t2" placeholder="">
+        <button class="btn primary" id="s-go">Seal my topics 🤫</button>
+        <div class="err" id="s-err"></div>
+    </div>
+    <div class="panel">
+        <label>Who's in</label>
+        <ul class="who" id="s-who"></ul>
+        <p class="hint">Topics stay sealed — only the quizmaster sees the questions, and only after generation.</p>
+    </div>
+</section>
+
+<!-- MASTER -->
+<section class="view" id="v-master">
+    <div class="panel" id="m-login">
+        <label>Master console</label>
+        <div class="row"><input id="m-code" placeholder="Game code" maxlength="4" style="text-transform:uppercase">
+        <input id="m-pin" type="password" placeholder="Master PIN"></div>
+        <button class="btn primary" id="m-go">Open console</button>
+        <div class="err" id="m-err"></div>
+    </div>
+    <div id="m-console" style="display:none">
+        <div class="panel">
+            <div id="m-state"></div>
+            <ul class="who" id="m-who"></ul>
+            <button class="btn primary" id="m-generate" style="display:none">Generate the pack ✨</button>
+            <button class="btn" id="m-lock" style="display:none">Lock pack for game night 🔒</button>
+            <a class="btn" id="m-deck" style="display:none;text-align:center;text-decoration:none">Open the TV deck →</a>
+            <div class="err" id="m-msg"></div>
+        </div>
+        <div id="m-preview"></div>
+    </div>
+</section>
+
+</main>
+<script>
+const API="api";
+const $=id=>document.getElementById(id);
+const S={code:"",pass:"",pin:"",name:""};
+try{Object.assign(S,JSON.parse(sessionStorage.getItem("triviata")||"{}"))}catch(e){}
+const keep=()=>sessionStorage.setItem("triviata",JSON.stringify(S));
+function view(v){document.querySelectorAll(".view").forEach(e=>e.classList.remove("on"));$(v).classList.add("on");window.scrollTo(0,0);}
+async function api(path,body){
+    const r=body?await fetch(`${API}/${path}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)})
+                :await fetch(`${API}/${path}`);
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.err||"request failed");
+    return d;
+}
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+// ---- home
+$("j-go").onclick=async()=>{
+    try{
+        S.code=$("j-code").value.trim().toUpperCase();S.pass=$("j-pass").value;
+        const st=await api(`status?code=${S.code}&passphrase=${encodeURIComponent(S.pass)}`);
+        keep();fillSubmit(st);view("v-submit");pollWho();
+    }catch(e){$("j-err").textContent=e.message;}
+};
+$("c-go").onclick=async()=>{
+    try{
+        const players=$("c-players").value.split("\n").map(s=>s.trim()).filter(Boolean);
+        const d=await api("create",{passphrase:$("c-pass").value,players,questions_per_round:+$("c-n").value});
+        S.code=d.code;S.pass=$("c-pass").value;S.pin=d.master_pin;keep();
+        $("new-code").textContent=d.code;$("new-pin").textContent=d.master_pin;
+        view("v-created");
+    }catch(e){$("c-err").textContent=e.message;}
+};
+$("created-continue").onclick=async()=>{
+    const st=await api(`status?code=${S.code}&passphrase=${encodeURIComponent(S.pass)}`);
+    fillSubmit(st);view("v-submit");pollWho();
+};
+$("to-master").onclick=e=>{e.preventDefault();if(S.code)$("m-code").value=S.code;if(S.pin)$("m-pin").value=S.pin;view("v-master");};
+
+// ---- submit + who's-in
+function fillSubmit(st){
+    const sel=$("s-name");sel.innerHTML="";
+    st.players.forEach(p=>{const o=document.createElement("option");o.textContent=p.name;sel.appendChild(o);});
+    if(S.name)sel.value=S.name;
+    renderWho($("s-who"),st.players);
+}
+function renderWho(el,players){
+    el.innerHTML="";
+    players.forEach(p=>{const li=document.createElement("li");
+        li.innerHTML=`${esc(p.name)}<span class="state ${p.submitted?"done":""}">${p.submitted?"sealed ✓":"waiting…"}</span>`;
+        el.appendChild(li);});
+}
+let whoTimer=null;
+function pollWho(){
+    clearInterval(whoTimer);
+    whoTimer=setInterval(async()=>{
+        try{const st=await api(`status?code=${S.code}&passphrase=${encodeURIComponent(S.pass)}`);
+            renderWho($("s-who"),st.players);}catch(e){}
+    },8000);
+}
+$("s-go").onclick=async()=>{
+    try{
+        S.name=$("s-name").value;keep();
+        const topics=[$("s-t1").value,$("s-t2").value].map(s=>s.trim()).filter(Boolean);
+        await api("submit",{code:S.code,passphrase:S.pass,name:S.name,topics});
+        $("s-err").innerHTML='<span class="ok">Sealed. See you at trivia night 🎉</span>';
+        const st=await api(`status?code=${S.code}&passphrase=${encodeURIComponent(S.pass)}`);
+        renderWho($("s-who"),st.players);
+    }catch(e){$("s-err").textContent=e.message;}
+};
+
+// ---- master console
+let mTimer=null;
+$("m-go").onclick=async()=>{
+    S.code=$("m-code").value.trim().toUpperCase();S.pin=$("m-pin").value.trim();keep();
+    try{await refreshMaster();$("m-login").style.display="none";$("m-console").style.display="block";
+        clearInterval(mTimer);mTimer=setInterval(refreshMaster,6000);}
+    catch(e){$("m-err").textContent=e.message;}
+};
+async function refreshMaster(){
+    const d=await api(`pack?code=${S.code}&master_pin=${encodeURIComponent(S.pin)}&_=${Date.now()}`);
+    const st=d.state;
+    $("m-state").innerHTML={
+        collecting:"<b>Collecting topics…</b> generate when everyone has sealed.",
+        generating:'<b>Generating…</b> <span class="spin"></span> Claude is reading Wikipedia (a few minutes).',
+        ready:"<b>Pack ready.</b> Proofread below — reroll anything weak, then lock.",
+        locked:"<b>Locked 🔒</b> Ready for game night.",
+        failed:"<b style='color:#ffb4b4'>Generation failed.</b> Hit generate to retry.",
+    }[st]||st;
+    $("m-generate").style.display=(st==="collecting"||st==="failed")?"block":"none";
+    $("m-lock").style.display=st==="ready"?"block":"none";
+    $("m-deck").style.display=st==="locked"?"block":"none";
+    $("m-deck").href=`deck.html?code=${S.code}`;
+    $("m-who").style.display=st==="collecting"?"block":"none";
+    if(st==="collecting"){
+        try{const s2=await api(`status?code=${S.code}&passphrase=${encodeURIComponent(S.pass)}`);renderWho($("m-who"),s2.players);}catch(e){}
+    }
+    renderPreview(d);
+}
+function renderPreview(d){
+    const box=$("m-preview");box.innerHTML="";
+    if(!d.pack||!(d.state==="ready"||d.state==="locked"))return;
+    d.pack.rounds.forEach((rd,ri)=>{
+        const h=document.createElement("h3");h.className="round";
+        h.textContent=`Round ${ri+1}: ${rd.scoped}  (${rd.submitter})`;box.appendChild(h);
+        if(rd.scope_note){const p=document.createElement("p");p.className="scope";p.textContent=rd.scope_note;box.appendChild(p);}
+        rd.questions.forEach((q,qi)=>{
+            const c=document.createElement("div");c.className="qcard";
+            const choices=q.type==="mc"?`<div class="meta">choices: ${q.choices.map(esc).join(" · ")}</div>`:"";
+            const alts=(q.alternates&&q.alternates.length)?` <span style="color:var(--muted)">(also: ${q.alternates.map(esc).join(", ")})</span>`:"";
+            c.innerHTML=`<div class="q">${q._rerolling?'<span class="spin"></span> rerolling…':esc(q.q)}</div>${choices}
+                <div class="a">→ ${esc(q.answer)}${alts}</div>
+                <div class="meta"><span class="diff">difficulty ${q.difficulty}</span>
+                <a href="${esc(q.source_url)}" target="_blank" rel="noopener">source</a>
+                <span>${esc(q.why_fun||"")}</span></div>`;
+            if(d.state==="ready"&&!q._rerolling){
+                const b=document.createElement("button");b.className="btn small";b.textContent="Reroll";
+                b.onclick=async()=>{try{await api("reroll",{code:S.code,master_pin:S.pin,round:ri,q:qi});refreshMaster();}catch(e){$("m-msg").textContent=e.message;}};
+                c.querySelector(".meta").appendChild(b);
+            }
+            box.appendChild(c);
+        });
+    });
+}
+$("m-generate").onclick=async()=>{try{await api("generate",{code:S.code,master_pin:S.pin});refreshMaster();}catch(e){$("m-msg").textContent=e.message;}};
+$("m-lock").onclick=async()=>{try{await api("lock",{code:S.code,master_pin:S.pin});refreshMaster();}catch(e){$("m-msg").textContent=e.message;}};
+</script>

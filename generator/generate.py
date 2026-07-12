@@ -86,7 +86,56 @@ def validate(pack, game):
     return errs
 
 
+REROLL_TPL = """You wrote a trivia pack. ONE question needs replacing.
+
+Round topic: {SCOPED} (submitted as "{TOPIC}")
+The question being replaced (difficulty {DIFF}, keep the same difficulty level):
+{OLDQ}
+
+Other questions in this round — do NOT overlap with their facts:
+{OTHERS}
+
+Research the topic's English Wikipedia article(s) with WebFetch and write ONE
+replacement question. Same craft rules: read-aloud friendly, unambiguous single
+answer, alternates for adjudication, answer verifiable on the page you cite,
+fun over dry. Difficulty {DIFF} on a 1-5 scale.
+
+Print ONLY a JSON object for the single question:
+{{"q": "...", "type": "open" or "mc", "choices": [...] (mc only),
+  "answer": "...", "alternates": [...], "source_url": "https://en.wikipedia.org/wiki/...",
+  "difficulty": {DIFF}, "why_fun": "..."}}"""
+
+
+def reroll(game, pack_path, ri, qi):
+    pack = json.loads(pack_path.read_text())
+    rd = pack["rounds"][ri]
+    old = rd["questions"][qi]
+    others = "\n".join(f"- {q['q']} -> {q['answer']}"
+                        for k, q in enumerate(rd["questions"]) if k != qi)
+    prompt = REROLL_TPL.format(SCOPED=rd["scoped"], TOPIC=rd["topic"],
+                               DIFF=old.get("difficulty", 3),
+                               OLDQ=f"{old['q']} -> {old['answer']}",
+                               OTHERS=others)
+    for attempt in (1, 2):
+        try:
+            q = parse_pack(run_claude(prompt))
+            assert q.get("q") and q.get("answer") and                 str(q.get("source_url", "")).startswith("https://en.wikipedia.org/wiki/")
+            q.pop("_rerolling", None)
+            rd["questions"][qi] = q
+            pack_path.write_text(json.dumps(pack, indent=1))
+            return 0
+        except Exception as e:
+            print(f"  reroll attempt {attempt} failed: {e}", file=sys.stderr)
+            prompt += "\n\nREMINDER: output ONLY the single-question JSON object."
+    return 1
+
+
 def main():
+    if "--reroll" in sys.argv:
+        i = sys.argv.index("--reroll")
+        game = json.loads(pathlib.Path(sys.argv[1]).read_text())
+        return reroll(game, pathlib.Path(sys.argv[2]),
+                      int(sys.argv[i + 1]), int(sys.argv[i + 2]))
     game = json.loads(pathlib.Path(sys.argv[1]).read_text())
     out = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "pack.json")
     prompt = build_prompt(game)

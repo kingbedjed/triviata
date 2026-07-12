@@ -70,7 +70,12 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
 let pack=null,submitted=[],code="",teams=null,scores={},pos={r:0,phase:"splash",q:0,revealed:false};
 // teams: [{name, members:[...]}]; scores keyed by team name.
-// phases per round: splash (guess the submitter) -> reveal-submitter -> q0..qN (each ask->reveal) -> next round; end.
+// phases per round: splash (theme + contributors) -> q0..qN (ask->reveal) -> next round; end.
+function roundTitle(rd){return rd.title||rd.scoped||rd.topic||"Round";}
+function contributors(rd){
+    const names=[...new Set((rd.questions||[]).map(q=>q.submitter).filter(Boolean))];
+    return names.length?names:(rd.submitter?[rd.submitter]:[]);
+}
 
 const qs=new URLSearchParams(location.search);
 if(qs.get("code"))$("code").value=qs.get("code");
@@ -169,27 +174,24 @@ function render(){
             <div class="btnrow"><button class="btn ghost" onclick="['pos','scores','teams','extras'].forEach(k=>localStorage.removeItem('triviata_'+k+'_'+code));location.reload()">Reset game</button></div>`;
         return;
     }
-    if(pos.phase==="splash"){
+    if(pos.phase==="splash"||pos.phase==="submitter"){
+        const who=contributors(rd);
         st.innerHTML=`<div class="eyebrow">Round ${pos.r+1}</div>
-            <h1 class="big">${esc(rd.scoped)}</h1>
-            <div class="muted">Whose topic is this? Each team, lock in one guess — right guess = +1 team point.</div>
-            <div class="btnrow"><button class="btn primary" id="nx">Reveal the submitter</button></div>`;
-        $("nx").onclick=()=>{pos.phase="submitter";render();};
-    }else if(pos.phase==="submitter"){
-        st.innerHTML=`<div class="eyebrow">Round ${pos.r+1} — ${esc(rd.scoped)}</div>
-            <h1 class="big">${esc(rd.submitter)}'s round 🎓</h1>
-            <div class="muted">+1 below for each team that guessed right, then let's play.</div>
+            <h1 class="big">${esc(roundTitle(rd))}</h1>
+            ${who.length?`<div class="muted">featuring topics from ${who.map(esc).join(", ")}</div>`:""}
             <div class="btnrow"><button class="btn primary" id="nx">First question</button></div>`;
         $("nx").onclick=()=>{pos.phase="q";pos.q=0;pos.revealed=false;render();};
     }else{ // question phase
         const q=rd.questions[pos.q];
         const choices=q.type==="mc"?`<div class="choices">${q.choices.map((c,i)=>`<div class="choice">${"ABCD"[i]||""}&nbsp; ${esc(c)}</div>`).join("")}</div>`:"";
+        const by=q.submitter?`<div class="alts" style="margin-top:1vh">🎓 topic by <b>${esc(q.submitter)}</b>${q.topic?` — ${esc(q.topic)}`:""}</div>`:"";
         const reveal=pos.revealed?`
             <div class="answer">${esc(q.answer)}</div>
             ${(q.alternates&&q.alternates.length)?`<div class="alts">also accept: ${q.alternates.map(esc).join(" · ")}</div>`:""}
+            ${by}
             <div class="srcrow"><a href="${esc(q.source_url)}" target="_blank" rel="noopener">Wikipedia source</a> — settle all arguments there</div>`:"";
         const last=pos.q===rd.questions.length-1;
-        st.innerHTML=`<div class="eyebrow">Round ${pos.r+1} — ${esc(rd.scoped)} · Q${pos.q+1}/${rd.questions.length} · difficulty ${q.difficulty}</div>
+        st.innerHTML=`<div class="eyebrow">Round ${pos.r+1} — ${esc(roundTitle(rd))} · Q${pos.q+1}/${rd.questions.length} · difficulty ${q.difficulty}</div>
             <div class="q">${esc(q.q)}</div>${choices}${reveal}
             <div class="btnrow">
                 ${pos.revealed?`<button class="btn primary" id="nx">${last?"End of round →":"Next question →"}</button>`

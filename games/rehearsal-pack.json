@@ -57,7 +57,8 @@
      "difficulty": 5,
      "why_fun": "oldest surviving score, 1600"
     }
-   ]
+   ],
+   "category": "Music"
   },
   {
    "topic": "light microscopy",
@@ -119,7 +120,8 @@
      "difficulty": 5,
      "why_fun": "Abbe's 200 nm wall"
     }
-   ]
+   ],
+   "category": "Science & Nature"
   },
   {
    "topic": "The Beatles",
@@ -174,7 +176,8 @@
      "difficulty": 5,
      "why_fun": "the lost Beatle bassist"
     }
-   ]
+   ],
+   "category": "Music"
   },
   {
    "topic": "the abandoned Rochester subway",
@@ -234,7 +237,8 @@
      "difficulty": 5,
      "why_fun": "freight ran until 1997"
     }
-   ]
+   ],
+   "category": "History"
   }
  ]
 }

@@ -56,12 +56,15 @@ def ensure_rounds(game):
     if game.get("state") in ("generating", "ready", "failed"):   # legacy states
         game["state"] = "collecting"
     rounds = game.setdefault("rounds", [])
-    if game.get("pack") and not rounds:            # legacy batch result
+    if game.get("pack") and not rounds and game["state"] != "locked":   # legacy batch
         for rd in game["pack"]["rounds"]:
+            if "submitter" not in rd:               # composed pack, not legacy
+                break
             rounds.append({"key": rkey(rd["submitter"], rd["topic"]),
                            "submitter": rd["submitter"], "topic": rd["topic"],
                            "state": "ready", "round": rd})
-        game.pop("pack", None)
+        else:
+            game.pop("pack", None)
     have = {r["key"] for r in rounds}
     want = {rkey(n, t): (n, t) for n, ts in game["topics"].items() for t in ts}
     game["rounds"] = [r for r in rounds if r["key"] in want]
@@ -82,9 +85,63 @@ def enqueue_missing(game):
     for k in keys:                               # - so the worker sees the round
         JOBS.put(("round", game["code"], k))
 
-def assembled_pack(game):
-    ready = [r["round"] for r in game["rounds"] if r["state"] == "ready"]
-    return {"rounds": ready} if ready else None
+def compose_pack(game):
+    """Accepted questions -> themed rounds (category-grouped, difficulty-ramped).
+
+    The master's Accept flags are the curation: only accepted questions play.
+    Falls back to ALL questions if nothing was accepted (small-game mode)."""
+    per = int(game["config"].get("questions_per_round", 5))
+    pool = []
+    for r in game["rounds"]:
+        if r["state"] != "ready":
+            continue
+        cat = r["round"].get("category") or "Odds & Ends"
+        for q in r["round"]["questions"]:
+            qq = dict(q)
+            qq.pop("_rerolling", None)
+            qq["submitter"] = r["submitter"]
+            qq["topic"] = r["round"].get("scoped") or r["topic"]
+            qq["category"] = cat
+            pool.append(qq)
+    accepted = [q for q in pool if q.get("_accepted")]
+    if accepted:
+        pool = accepted
+    if not pool:
+        return None
+    by_cat = {}
+    for q in pool:
+        by_cat.setdefault(q["category"], []).append(q)
+    # small categories fold into a grab bag
+    grab = []
+    for cat in list(by_cat):
+        if len(by_cat[cat]) < max(3, per - 2):
+            grab.extend(by_cat.pop(cat))
+    if grab:
+        by_cat.setdefault("Grab Bag", []).extend(grab)
+    groups = []                       # one entry per category: list of chunks
+    for cat, qs in by_cat.items():
+        random.shuffle(qs)
+        chunks = [qs[i:i + per] for i in range(0, len(qs), per)]
+        if len(chunks) > 1 and len(chunks[-1]) < 3:   # tiny trailing chunk
+            chunks[-2].extend(chunks.pop())
+        groups.append((cat, chunks))
+    random.shuffle(groups)            # category order varies night to night...
+    rounds = []
+    for cat, chunks in groups:        # ...but "Music I" always precedes "Music II"
+        for i, chunk in enumerate(chunks):
+            title = cat if len(chunks) == 1 else f"{cat} {['I','II','III','IV','V'][i]}"
+            rounds.append({"title": title, "questions": chunk})
+    # no orphan rounds: fold any round of <3 questions into the smallest other
+    while len(rounds) > 1:
+        small = min(rounds, key=lambda r: len(r["questions"]))
+        if len(small["questions"]) >= 3:
+            break
+        rounds.remove(small)
+        dest = min(rounds, key=lambda r: len(r["questions"]))
+        dest["questions"].extend(small["questions"])
+    for r in rounds:
+        r["questions"].sort(key=lambda q: q.get("difficulty", 3))   # ramp
+    return {"rounds": rounds}
 
 def worker():
     while True:
@@ -114,7 +171,7 @@ def do_round(code, key):
         "topics": [{"submitter": r["submitter"], "topic": r["topic"]}]}))
     stub = os.environ.get("TRIVIATA_STUB_PACK")
     if stub:
-        rd = json.loads(pathlib.Path(stub).read_text())["rounds"][0]
+        rd = random.choice(json.loads(pathlib.Path(stub).read_text())["rounds"])
         rd = dict(rd, submitter=r["submitter"], topic=r["topic"])
         ok = True
     else:
@@ -227,7 +284,7 @@ class H(BaseHTTPRequestHandler):
                                         "rounds": [{"key": r["key"], "submitter": r["submitter"],
                                                     "topic": r["topic"], "state": r["state"],
                                                     "round": r["round"]} for r in g["rounds"]],
-                                        "pack": assembled_pack(g) if g["state"] == "locked" else None})
+                                        "pack": g.get("pack") if g["state"] == "locked" else None})
             return self._send(404, {"err": "no route"})
         except PermissionError as e:
             return self._send(403, {"err": str(e)})
@@ -242,10 +299,13 @@ class H(BaseHTTPRequestHandler):
                 if b.get("passphrase") != config()["passphrase"]:
                     raise PermissionError("wrong passphrase")
                 npq = max(3, min(8, int(b.get("questions_per_round", 5))))
+                nrounds = max(2, min(12, int(b.get("rounds", 6))))
+                nper = max(1, min(3, int(b.get("questions_per_topic", 2))))
                 code = "".join(random.choices(string.ascii_uppercase, k=4))
                 pin = "".join(random.choices(string.digits, k=6))
                 game = {"code": code, "pin": pin,
-                        "config": {"questions_per_round": npq},
+                        "config": {"questions_per_round": npq, "rounds": nrounds,
+                                   "questions_per_topic": nper},
                         "topics": {}, "state": "collecting"}
                 save(game)
                 return self._send(200, {"code": code, "master_pin": pin})
@@ -306,13 +366,23 @@ class H(BaseHTTPRequestHandler):
             if self.path == "/api/lock":
                 g = self._auth_master(b)
                 ensure_rounds(g)
-                if not g["rounds"]:
-                    raise ValueError("no topics yet")
-                not_ready = [r for r in g["rounds"] if r["state"] != "ready"]
+                not_ready = [r for r in g["rounds"] if r["state"] not in ("ready",)]
                 if not_ready:
-                    raise ValueError(f"{len(not_ready)} round(s) not ready yet")
-                random.shuffle(g["rounds"])          # surprise order on the night
+                    raise ValueError(f"{len(not_ready)} topic(s) still generating")
+                pack = compose_pack(g)
+                if not pack or len(pack["rounds"]) < 2:
+                    raise ValueError("not enough questions to build a night — accept more")
+                g["pack"] = pack
                 g["state"] = "locked"
+                save(g)
+                return self._send(200, {"ok": True, "rounds": len(pack["rounds"])})
+
+            if self.path == "/api/unlock":
+                g = self._auth_master(b)
+                if g["state"] != "locked":
+                    raise ValueError("not locked")
+                g["state"] = "collecting"
+                g.pop("pack", None)
                 save(g)
                 return self._send(200, {"ok": True})
 

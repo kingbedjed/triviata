@@ -17,11 +17,19 @@ import pathlib
 HERE = pathlib.Path(__file__).parent
 
 
+CATEGORIES = {"Sports", "Music", "Film & TV", "History", "Science & Nature",
+              "Geography & Places", "Food & Drink", "Arts & Books",
+              "Pop Culture", "Odds & Ends"}
+
+
+def n_questions(game):
+    return int(game.get("config", {}).get("questions_per_topic", 2))
+
+
 def build_prompt(game):
     tpl = (HERE / "prompt.md").read_text()
     topics = "\n".join(f"- {t['submitter']} → {t['topic']}" for t in game["topics"])
-    n = int(game.get("config", {}).get("questions_per_round", 4))
-    return tpl.replace("{TOPICS}", topics).replace("{N_QUESTIONS}", str(n))
+    return tpl.replace("{TOPICS}", topics).replace("{N_QUESTIONS}", str(n_questions(game)))
 
 
 def run_claude(prompt):
@@ -43,7 +51,7 @@ def parse_pack(text):
 
 def validate(pack, game):
     errs = []
-    n = int(game.get("config", {}).get("questions_per_round", 4))
+    n = n_questions(game)
     rounds = pack.get("rounds")
     if not isinstance(rounds, list) or len(rounds) != len(game["topics"]):
         errs.append(f"expected {len(game['topics'])} rounds")
@@ -53,6 +61,8 @@ def validate(pack, game):
         where = f"round {i+1} ({rd.get('topic', '?')})"
         if rd.get("submitter") not in submitted:
             errs.append(f"{where}: unknown submitter")
+        if rd.get("category") not in CATEGORIES:
+            errs.append(f"{where}: category must be one of the palette entries")
         qs = rd.get("questions", [])
         if len(qs) != n:
             errs.append(f"{where}: {len(qs)} questions, wanted {n}")
@@ -79,10 +89,11 @@ def validate(pack, game):
                 errs.append(f"{w}: answer appears in question text")
         if mc > 1:
             errs.append(f"{where}: {mc} multiple-choice questions (max 1)")
-        # ramp: last question should out-rank the first
-        if qs and all(isinstance(q.get("difficulty"), int) for q in qs):
-            if qs[-1]["difficulty"] <= qs[0]["difficulty"]:
-                errs.append(f"{where}: no difficulty ramp")
+        # spread: with 2+ questions per topic, want one gettable and one hard
+        if len(qs) >= 2 and all(isinstance(q.get("difficulty"), int) for q in qs):
+            ds = [q["difficulty"] for q in qs]
+            if min(ds) > 2 or max(ds) < 4:
+                errs.append(f"{where}: need one easy (<=2) and one hard (>=4) question")
     return errs
 
 

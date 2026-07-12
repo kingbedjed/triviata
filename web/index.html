@@ -223,14 +223,16 @@ async function refreshMaster(){
     const allQ=rounds.filter(r=>r.state==="ready").flatMap(r=>r.round.questions);
     const acc=allQ.filter(q=>q._accepted).length;
     const people=(d.submitted||[]).length;
+    const tgt=(d.config.rounds||6)*(d.config.questions_per_round||5);
     $("m-stats").innerHTML=`
         <div class="stat"><b>${people}</b><span>submitted</span></div>
         <div class="stat"><b>${rounds.length}</b><span>topics</span></div>
         <div class="stat ${queued+gen?"warn":""}"><b>${queued+gen}</b><span>queued/making</span></div>
-        <div class="stat ${ready===rounds.length&&rounds.length?"good":""}"><b>${ready}</b><span>rounds ready</span></div>
-        <div class="stat ${allQ.length&&acc===allQ.length?"good":""}"><b>${acc}/${allQ.length}</b><span>accepted by you</span></div>`;
+        <div class="stat ${ready===rounds.length&&rounds.length?"good":""}"><b>${ready}</b><span>topics ready</span></div>
+        <div class="stat"><b>${allQ.length}</b><span>questions made</span></div>
+        <div class="stat ${acc>=tgt?"good":""}"><b>${acc}/${tgt}</b><span>accepted / night target</span></div>`;
     $("m-abar").style.display=allQ.length?"block":"none";
-    if(allQ.length)$("m-abar").firstElementChild.style.width=(acc/allQ.length*100)+"%";
+    if(allQ.length)$("m-abar").firstElementChild.style.width=Math.min(100,acc/tgt*100)+"%";
     if(st==="locked")$("m-state").innerHTML="<b>Locked 🔒</b> Ready for game night.";
     else if(!rounds.length)$("m-state").innerHTML="<b>Waiting for the first topic…</b> questions generate automatically as each one arrives.";
     else $("m-state").innerHTML=`<b>${ready}/${rounds.length} rounds ready.</b>`+
@@ -290,6 +292,6 @@ $("m-generate").onclick=async()=>{try{await api("generate",{code:S.code,master_p
 $("m-lock").onclick=async()=>{
     const bar=$("m-abar").firstElementChild;
     const full=bar&&bar.style.width==="100%";
-    if(!full&&!confirm("You haven't accepted every question yet — lock anyway?"))return;
+    if(!full&&!confirm("You haven't hit your accepted-questions target — lock builds the night from whatever you've accepted (or ALL questions if none). Lock anyway?"))return;
     try{await api("lock",{code:S.code,master_pin:S.pin});refreshMaster();}catch(e){$("m-msg").textContent=e.message;}};
 </script>

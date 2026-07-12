@@ -86,6 +86,11 @@
         <label>Master PIN — keep it to yourself</label>
         <div class="pin" id="new-pin"></div>
         <p class="hint">The PIN unlocks the question preview and the TV deck. Anyone with the family passphrase + code can submit topics.</p>
+        <label>Share links (no sign-in needed)</label>
+        <div class="row"><input id="lnk-submit" readonly><button class="btn small" id="cp-submit" style="margin-top:0">Copy</button></div>
+        <p class="hint" style="margin:4px 0 10px">→ topic submission, for the group chat now</p>
+        <div class="row"><input id="lnk-play" readonly><button class="btn small" id="cp-play" style="margin-top:0">Copy</button></div>
+        <p class="hint" style="margin:4px 0 0">→ team play, for game night</p>
         <button class="btn primary" id="created-continue">Submit my topics →</button>
     </div>
 </section>
@@ -127,6 +132,10 @@
             <button class="btn primary" id="m-generate" style="display:none">Generate the pack ✨</button>
             <button class="btn" id="m-lock" style="display:none">Lock pack for game night 🔒</button>
             <a class="btn" id="m-deck" style="display:none;text-align:center;text-decoration:none">Open host controls →</a>
+            <div class="row" style="margin-top:12px">
+                <button class="btn small" id="m-cp-submit">Copy topic-submission link</button>
+                <button class="btn small" id="m-cp-play">Copy game-night link</button>
+            </div>
             <div class="err" id="m-msg"></div>
         </div>
         <div id="m-preview"></div>
@@ -141,6 +150,16 @@ const S={code:"",pass:"",pin:"",name:""};
 try{Object.assign(S,JSON.parse(sessionStorage.getItem("triviata")||"{}"))}catch(e){}
 const keep=()=>sessionStorage.setItem("triviata",JSON.stringify(S));
 function view(v){document.querySelectorAll(".view").forEach(e=>e.classList.remove("on"));$(v).classList.add("on");window.scrollTo(0,0);}
+function fragCreds(){
+    const h=location.hash.replace(/^#/,"");
+    if(!h)return null;
+    const p=new URLSearchParams(h);
+    return (p.get("c")&&p.get("p"))?{code:p.get("c").toUpperCase(),pass:p.get("p")}:null;
+}
+async function copyBtn(btn,text){
+    try{await navigator.clipboard.writeText(text);const t=btn.textContent;btn.textContent="Copied ✓";setTimeout(()=>btn.textContent=t,1400);}
+    catch(e){prompt("Copy this link:",text);}
+}
 async function api(path,body){
     const r=body?await fetch(`${API}/${path}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)})
                 :await fetch(`${API}/${path}`);
@@ -163,6 +182,12 @@ $("c-go").onclick=async()=>{
         const d=await api("create",{passphrase:$("c-pass").value,questions_per_round:+$("c-n").value});
         S.code=d.code;S.pass=$("c-pass").value;S.pin=d.master_pin;keep();
         $("new-code").textContent=d.code;$("new-pin").textContent=d.master_pin;
+        try{
+            const L=await api(`links?code=${d.code}&master_pin=${encodeURIComponent(d.master_pin)}`);
+            $("lnk-submit").value=L.submit;$("lnk-play").value=L.play;
+            $("cp-submit").onclick=()=>copyBtn($("cp-submit"),L.submit);
+            $("cp-play").onclick=()=>copyBtn($("cp-play"),L.play);
+        }catch(e){}
         view("v-created");
     }catch(e){$("c-err").textContent=e.message;}
 };
@@ -288,10 +313,23 @@ function renderPreview(d){
         });
     });
 }
+$("m-cp-submit").onclick=async()=>{try{const L=await api(`links?code=${S.code}&master_pin=${encodeURIComponent(S.pin)}`);copyBtn($("m-cp-submit"),L.submit);}catch(e){$("m-msg").textContent=e.message;}};
+$("m-cp-play").onclick=async()=>{try{const L=await api(`links?code=${S.code}&master_pin=${encodeURIComponent(S.pin)}`);copyBtn($("m-cp-play"),L.play);}catch(e){$("m-msg").textContent=e.message;}};
 $("m-generate").onclick=async()=>{try{await api("generate",{code:S.code,master_pin:S.pin});refreshMaster();}catch(e){$("m-msg").textContent=e.message;}};
 $("m-lock").onclick=async()=>{
     const bar=$("m-abar").firstElementChild;
     const full=bar&&bar.style.width==="100%";
     if(!full&&!confirm("You haven't hit your accepted-questions target — lock builds the night from whatever you've accepted (or ALL questions if none). Lock anyway?"))return;
     try{await api("lock",{code:S.code,master_pin:S.pin});refreshMaster();}catch(e){$("m-msg").textContent=e.message;}};
+
+// magic link: #c=CODE&p=PASSPHRASE skips the sign-on
+(async()=>{
+    const f=fragCreds();
+    if(!f)return;
+    S.code=f.code;S.pass=f.pass;keep();
+    try{
+        const st=await api(`status?code=${S.code}&passphrase=${encodeURIComponent(S.pass)}`);
+        fillSubmit(st);view("v-submit");pollWho();
+    }catch(e){$("j-err").textContent="That link didn't work — "+e.message;}
+})();
 </script>

@@ -52,6 +52,13 @@ try{Object.assign(S,JSON.parse(localStorage.getItem("triviata_play")||"{}"))}cat
 if(S.code)$("code").value=S.code;
 const qsp=new URLSearchParams(location.search);
 if(qsp.get("code"))$("code").value=qsp.get("code");
+const frag=new URLSearchParams(location.hash.replace(/^#/,""));
+if(frag.get("c")&&frag.get("p")){
+    $("code").value=frag.get("c").toUpperCase();
+    $("pass").value=frag.get("p");
+    $("code").style.display=$("pass").style.display="none";
+    setTimeout(()=>$("go").click(),50);   // straight to the team picker
+}
 let lastKey="",sentText="",mySel=null;
 
 $("go").onclick=async()=>{

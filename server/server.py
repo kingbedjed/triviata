@@ -388,6 +388,15 @@ class H(BaseHTTPRequestHandler):
                     return self._send(200, master_state(g))
                 return self._send(200, public_state(g))
 
+            if u.path == "/api/links":
+                g = self._auth_master(q)
+                from urllib.parse import quote
+                frag = f"c={quote(g['code'])}&p={quote(config()['passphrase'])}"
+                base = "https://jeddoman.com/triviata"
+                return self._send(200, {
+                    "submit": f"{base}/#{frag}",
+                    "play": f"{base}/play.html#{frag}"})
+
             if u.path == "/api/pack":
                 g = self._auth_master(q)
                 with MUTATE:

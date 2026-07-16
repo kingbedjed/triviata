@@ -107,7 +107,8 @@ Other questions in this round — do NOT overlap with their facts:
 {OTHERS}
 
 Research the topic's English Wikipedia article(s) with WebFetch and write ONE
-replacement question. Same craft rules: read-aloud friendly, unambiguous single
+replacement question about a DIFFERENT fact — do not reuse the replaced
+question's fact, answer, or a rephrasing of it. Same craft rules: read-aloud friendly, unambiguous single
 answer, alternates for adjudication, answer verifiable on the page you cite,
 fun over dry. Difficulty {DIFF} on a 1-5 scale.
 
@@ -117,7 +118,7 @@ Print ONLY a JSON object for the single question:
   "difficulty": {DIFF}, "why_fun": "..."}}"""
 
 
-def reroll(game, pack_path, ri, qi):
+def reroll(pack_path, ri, qi):
     pack = json.loads(pack_path.read_text())
     rd = pack["rounds"][ri]
     old = rd["questions"][qi]
@@ -144,8 +145,7 @@ def reroll(game, pack_path, ri, qi):
 def main():
     if "--reroll" in sys.argv:
         i = sys.argv.index("--reroll")
-        game = json.loads(pathlib.Path(sys.argv[1]).read_text())
-        return reroll(game, pathlib.Path(sys.argv[2]),
+        return reroll(pathlib.Path(sys.argv[2]),
                       int(sys.argv[i + 1]), int(sys.argv[i + 2]))
     game = json.loads(pathlib.Path(sys.argv[1]).read_text())
     out = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else "pack.json")

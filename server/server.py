@@ -67,7 +67,8 @@ def ensure_rounds(game):
             game.pop("pack", None)
     have = {r["key"] for r in rounds}
     want = {rkey(n, t): (n, t) for n, ts in game["topics"].items() for t in ts}
-    game["rounds"] = [r for r in rounds if r["key"] in want]
+    game["rounds"] = [r for r in rounds
+                      if r["key"] in want or r.get("submitter") == "House"]
     for k, (n, t) in want.items():
         if k not in have:
             game["rounds"].append({"key": k, "submitter": n, "topic": t,
@@ -151,6 +152,8 @@ def worker():
                 do_round(code, key)
             elif kind == "reroll":
                 do_reroll(code, key, rest[0])
+            elif kind == "fill":
+                do_fill(code, int(key))
         except Exception:
             pass
         finally:
@@ -186,6 +189,39 @@ def do_round(code, key):
             save(game)
     for p in (gpath, ppath):
         p.unlink(missing_ok=True)
+
+def do_fill(code, n):
+    ppath = DATA / f"{code}.fill.json"
+    if os.environ.get("TRIVIATA_STUB_PACK"):
+        stub = json.loads(pathlib.Path(os.environ["TRIVIATA_STUB_PACK"]).read_text())
+        rds = []
+        for i in range(n):
+            base = dict(random.choice(stub["rounds"]))
+            base["submitter"] = "House"
+            base["questions"] = base["questions"][:1]
+            rds.append(base)
+        ok = True
+    else:
+        ok = subprocess.run(["python3", str(GENERATOR), "--fill", str(n), str(ppath)],
+                            capture_output=True, text=True, timeout=1800).returncode == 0
+        rds = json.loads(ppath.read_text())["rounds"] if ok and ppath.exists() else []
+    with MUTATE:
+        game = load(code)
+        if game.get("_filling"):
+            game.pop("_filling", None)
+        if ok and rds:
+            existing = {r["key"] for r in game["rounds"]}
+            for rd in rds:
+                key = rkey("House", rd["topic"])
+                while key in existing:
+                    key += " +"
+                existing.add(key)
+                game["rounds"].append({"key": key, "submitter": "House",
+                                       "topic": rd["topic"], "state": "ready",
+                                       "round": rd})
+        save(game)
+    ppath.unlink(missing_ok=True)
+
 
 def do_reroll(code, key, qi):
     game = load(code)
@@ -409,6 +445,7 @@ class H(BaseHTTPRequestHandler):
                         save(g)                  # persist pure migration
                 return self._send(200, {"state": g["state"], "config": g["config"],
                                         "submitted": sorted(g["topics"].keys()),
+                                        "filling": g.get("_filling"),
                                         "rounds": [{"key": r["key"], "submitter": r["submitter"],
                                                     "topic": r["topic"], "state": r["state"],
                                                     "round": r["round"]} for r in g["rounds"]],
@@ -490,6 +527,21 @@ class H(BaseHTTPRequestHandler):
                     q.pop("_accepted", None)
                 save(g)
                 return self._send(200, {"ok": True})
+
+            if self.path == "/api/fill":
+                g = self._auth_master(b)
+                if g["state"] == "locked":
+                    raise ValueError("unlock first")
+                if g.get("_filling"):
+                    raise ValueError("already generating house questions")
+                target = int(g["config"].get("rounds", 6)) * int(g["config"].get("questions_per_round", 5))
+                have = sum(len(r["round"]["questions"]) for r in g.get("rounds", [])
+                           if r["state"] == "ready")
+                n = max(1, min(10, int(b.get("n", target - have))))
+                g["_filling"] = n
+                save(g)
+                JOBS.put(("fill", g["code"], str(n)))
+                return self._send(200, {"ok": True, "n": n})
 
             if self.path == "/api/lock":
                 g = self._auth_master(b)

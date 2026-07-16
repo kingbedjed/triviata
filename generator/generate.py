@@ -142,7 +142,65 @@ def reroll(pack_path, ri, qi):
     return 1
 
 
+FILL_TPL = """You are writing SUPPLEMENTAL questions for a family trivia night: not enough
+topics were submitted, so you get to pick the subjects yourself.
+
+Write exactly {N} standalone trivia questions, each on a DIFFERENT subject you
+choose. Aim for delight and variety:
+- spread across DIFFERENT categories from this palette: Sports | Music |
+  Film & TV | History | Science & Nature | Geography & Places | Food & Drink |
+  Arts & Books | Pop Culture | Odds & Ends
+- family-friendly, broadly playable subjects (no niche academia)
+- mix difficulties across the set (a few 1-2, a few 3, a couple 4-5)
+
+IMPORTANT: ask about a fact WITHIN your chosen subject — never a question whose
+answer is the subject itself (bad: subject "The octopus", question "which sea
+creature has three hearts?"; good: "How many hearts does an octopus have?").
+The answer must not appear anywhere in the question text.
+
+Research EVERY question's fact on its English Wikipedia article with WebFetch
+and cite the exact article in source_url — never write from memory alone. Same
+craft rules as always: self-contained phrasing, read-aloud friendly, one
+unambiguous answer, alternates for adjudication, no trick questions below
+difficulty 4, fun facts over dry ones. At most 2 multiple-choice in the set.
+
+Print ONLY a JSON object:
+{{"rounds": [
+  {{"topic": "<the subject you chose>", "scoped": "<same or refined>",
+    "scope_note": "", "category": "<palette entry>", "submitter": "House",
+    "questions": [ {{ "q": "...", "type": "open"|"mc", "choices": [...],
+      "answer": "...", "alternates": [...],
+      "source_url": "https://en.wikipedia.org/wiki/...",
+      "difficulty": 1-5, "why_fun": "..." }} ]
+  }}
+]}}
+Exactly {N} rounds entries, ONE question each."""
+
+
+def fill(n, out_path):
+    prompt = FILL_TPL.format(N=n)
+    fake_game = {"config": {"questions_per_topic": 1},
+                 "topics": [{"submitter": "House", "topic": f"house {i}"} for i in range(n)]}
+    for attempt in (1, 2, 3):
+        try:
+            pack = parse_pack(run_claude(prompt))
+        except (ValueError, RuntimeError) as e:
+            print(f"  fill parse failed: {e}", file=sys.stderr)
+            prompt += "\n\nREMINDER: output ONLY the JSON object."
+            continue
+        errs = validate(pack, fake_game)
+        if not errs:
+            out_path.write_text(json.dumps(pack, indent=1))
+            return 0
+        print("  fill validation:\n   - " + "\n   - ".join(errs), file=sys.stderr)
+        prompt += "\n\nFix ALL of these problems:\n- " + "\n- ".join(errs)
+    return 1
+
+
 def main():
+    if "--fill" in sys.argv:
+        i = sys.argv.index("--fill")
+        return fill(int(sys.argv[i + 1]), pathlib.Path(sys.argv[i + 2]))
     if "--reroll" in sys.argv:
         i = sys.argv.index("--reroll")
         return reroll(pathlib.Path(sys.argv[2]),

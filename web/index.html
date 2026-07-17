@@ -292,6 +292,17 @@ function renderPreview(d){
     (d.rounds||[]).forEach((R,ri)=>{
         const h=document.createElement("h3");h.className="round";
         h.textContent=`Round ${ri+1}: ${R.state==="ready"?R.round.scoped:R.topic}  (${R.submitter})`;
+        if(d.state!=="locked"&&R.state!=="generating"){
+            const eb=document.createElement("button");eb.className="btn small";eb.textContent="Edit topic";
+            eb.style.marginLeft="10px";
+            eb.onclick=async()=>{
+                const v=prompt(`Tune ${R.submitter}'s topic — questions will regenerate:`,R.topic);
+                if(!v||v.trim()===R.topic)return;
+                try{await api("retopic",{code:S.code,master_pin:S.pin,key:R.key,topic:v.trim()});refreshMaster();}
+                catch(e){$("m-msg").textContent=e.message;}
+            };
+            h.appendChild(eb);
+        }
         box.appendChild(h);
         if(R.state!=="ready"){
             const p=document.createElement("p");p.className="scope";

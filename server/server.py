@@ -528,6 +528,34 @@ class H(BaseHTTPRequestHandler):
                 save(g)
                 return self._send(200, {"ok": True})
 
+            if self.path == "/api/retopic":
+                g = self._auth_master(b)
+                if g["state"] == "locked":
+                    raise ValueError("unlock first")
+                key = str(b.get("key", ""))
+                new = str(b.get("topic", "")).strip()
+                if not (2 <= len(new) <= 120):
+                    raise ValueError("topic must be 2-120 characters")
+                r = next((x for x in g["rounds"] if x["key"] == key), None)
+                if not r:
+                    raise ValueError("unknown round")
+                if r["state"] == "generating":
+                    raise ValueError("wait for its current generation to finish")
+                sub, old = r["submitter"], r["topic"]
+                new_key = rkey(sub, new)
+                if any(x["key"] == new_key for x in g["rounds"]):
+                    raise ValueError("that exact topic already exists")
+                if sub != "House":                       # keep topics dict in sync
+                    ts = g["topics"].get(sub, [])
+                    g["topics"][sub] = [new if t == old else t for t in ts]
+                g["rounds"] = [x for x in g["rounds"] if x["key"] != key]
+                g["rounds"].append({"key": new_key, "submitter": sub, "topic": new,
+                                    "state": "queued", "round": None})
+                save(g)
+                PENDING.add(new_key)
+                JOBS.put(("round", g["code"], new_key))
+                return self._send(200, {"ok": True})
+
             if self.path == "/api/fill":
                 g = self._auth_master(b)
                 if g["state"] == "locked":
